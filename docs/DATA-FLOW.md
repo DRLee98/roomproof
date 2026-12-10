@@ -4,7 +4,9 @@
 
 ## 공통 패턴
 
-- 저장소 접근은 `Repository` 인터페이스로만 한다. 현재 구현체는 브라우저 IndexedDB(사진은 Blob).
+- 저장소 접근은 `Repository` 인터페이스로만 한다. 구현체는 브라우저 IndexedDB(현장 사진은 Blob, 시드 사진은 `public/seed` 주소)와 메모리(테스트, 서버 렌더링).
+- 규칙 결과는 저장하지 않고 화면을 열 때마다 다시 계산한다. 저장하는 것은 사실(예약, 작업, 사진)과 결정(승인, 재청소)뿐이다.
+- 데모 시작: 저장소가 비어 있으면 `replaceAll(buildSeed(now))`. 시연 중 "데모 초기화"도 같은 호출이다.
 - 규칙 평가는 순수 함수다. 입력(`EvalContext`)에 현재 시각을 포함해 호출하고, 결과(`Finding[]`)를 저장소에 저장한다.
 - 인가·인증은 없다(과제 범위 밖). 청소자/매니저는 화면(라우트)으로 구분한다.
 - 언어는 쿠키에 저장하고 `resolveLocale`로 결정한다.
@@ -20,15 +22,17 @@
 점검표 표시      task.checklist.items → 항목 + 기준 사진 (t(locale,labelKey))
 항목별 촬영      getUserMedia 촬영 → savePhoto(blob) → Evidence{itemId, photoId, capturedAt, capturedVia:'live'}
 제출             task.scan.endedAt, status=submitted → saveTask
-평가             evaluateRoom({now, room, task, template, reservations, config}) → Finding[] → saveFindings
-                 (사진 누락은 task.checklist 기준. template은 고정본이 없는 예전 작업용)
+평가             저장하지 않음. 매니저 화면이 열릴 때 evaluateRoom으로 계산 (아래 2)
 ```
 
 ## 2. 매니저: 예외 검토
 
 ```
-예외 큐          listFindings() + listTasks() → 심각도순 목록 (risk > warn > info)
-상세 보기        getPhoto(photoId)로 항목별 사진 + 기준 사진 나란히, 소요 시간, QR 시각
+오늘 입실 관제   listRooms(branch) → listReservations(roomIds) + listTasks() + getTemplate(type)
+                 → 객실마다 evaluateRoom({now, room, task, template, reservations, config}) → Finding[]
+                   (사진 누락은 task.checklist 기준. template은 고정본이 없는 예전 작업용)
+                 → 예외 있는 객실 먼저, 그 안에서 입실 시각순
+상세 보기        getPhoto(photoId) → blob이면 객체 URL, url이면 그대로. 기준 사진과 나란히, 소요 시간, QR 시각
 결정             승인 → status=approved
                  재청소 요청 → status=redo + RedoReason 코드 → 청소자 화면에 번역된 사유 표시
 ```

@@ -30,6 +30,12 @@ export interface Room {
   type: RoomType
 }
 
+export interface Worker {
+  id: string
+  branchId: string
+  name: string
+}
+
 export interface Reservation {
   id: string
   roomId: string

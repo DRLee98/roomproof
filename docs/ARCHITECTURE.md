@@ -1,6 +1,6 @@
 # ARCHITECTURE — 프로젝트 구조
 
-상태: **설계 승인(2026-12-10), 도메인 구현 완료 · UI 구현 전**. "현재 상태" 기준으로 덮어쓴다.
+상태: **설계 승인(2026-12-10), 도메인·i18n·저장소 구현 완료 · UI 구현 전**. "현재 상태" 기준으로 덮어쓴다.
 
 ## 폴더 구조
 
@@ -32,15 +32,18 @@ roomproof/
       roomToken.ts       parseRoomToken(url) → {roomId, source}
     i18n/                ko.ts(키 기준), en.ts, vi.ts + index.ts(t, formatDuration, hasMessage)
     data/
-      repository.ts      Repository 인터페이스
-      indexedDb.ts       브라우저 저장소 구현
-      seed.ts            목업 데이터
+      repository.ts      Repository 인터페이스, StoredPhoto, SeedData, 공통 정렬 기준
+      memory.ts          메모리 구현 (테스트, 서버 렌더링)
+      indexedDb.ts       브라우저 저장소 구현 (표준 API만)
+      seed.ts            데모 데이터 buildSeed(now): 16객실, 작업자 3명, now 기준 상대 시각
     features/
       worker/            청소자 화면 (작업 목록, 스캔, 촬영, 제출)
       manager/           매니저 화면 (예외 큐, 사진 검토, 재청소 요청)
     app/                 Next.js 라우트 (얇게 유지)
     lib/time.ts          시간 계산 유틸
-  tests/                 domain·i18n 단위 테스트 (node:test)
+  public/seed/           데모 기준·예시 사진 (SVG 일러스트)
+  tests/                 domain·i18n·data 단위 테스트 (node:test)
+    repositoryContract.ts  저장소 계약. node:assert 없이 써서 브라우저에서도 같은 코드로 돌린다
 ```
 
 각 파일 상단에 역할을 한 줄 주석으로 적는다.
@@ -59,6 +62,7 @@ type ScanSource = 'qr' | 'nfc'
 type Severity = 'info' | 'warn' | 'risk'
 
 Room            { id, branchId, name, type: RoomType }
+Worker          { id, branchId, name }
 Reservation     { id, roomId, checkIn: ISO, checkOut: ISO, actualCheckOut?: ISO,
                   guideSentAt?: ISO, guideDueAt: ISO }
 ChecklistItem   { id, labelKey, referencePhotoId }
@@ -92,17 +96,26 @@ RedoReason      'bedding_wrinkle' | 'bathroom_wet' | 'hair_found' | 'odor'
 
 ```ts
 interface Repository {
-  listRooms(branchId: string): Promise<Room[]>
-  getTemplate(type: RoomType): Promise<ChecklistTemplate>
-  listReservations(roomId: string): Promise<Reservation[]>
-  listTasks(filter?: { status?: TaskStatus; workerId?: string }): Promise<CleaningTask[]>
-  saveTask(task: CleaningTask): Promise<void>
-  savePhoto(blob: Blob): Promise<string>            // photoId
-  getPhoto(photoId: string): Promise<Blob>
-  saveFindings(taskId: string, findings: Finding[]): Promise<void>
-  listFindings(): Promise<Finding[]>
+  listRooms(branchId): Promise<Room[]>                      // 호실 이름을 숫자로 읽어 정렬 (9 < 10 < 100)
+  getRoom(roomId): Promise<Room | undefined>
+  listWorkers(branchId): Promise<Worker[]>
+  getTemplate(type): Promise<ChecklistTemplate | undefined> // 객실 유형마다 현재 점검표 하나
+  saveTemplate(template): Promise<void>
+  listReservations(roomIds: readonly string[]): Promise<Reservation[]>   // 입실 시각순
+  listTasks(filter?: { roomId?, workerId?, status? }): Promise<CleaningTask[]>  // id순
+  getTask(taskId): Promise<CleaningTask | undefined>
+  saveTask(task): Promise<void>
+  savePhoto(blob): Promise<string>                          // photoId
+  getPhoto(photoId): Promise<StoredPhoto | undefined>       // {kind:'blob', blob} | {kind:'url', url}
+  replaceAll(seed: SeedData): Promise<void>                 // 데모 초기화, 한 트랜잭션
+  getSeededAt(): Promise<string | undefined>
 }
 ```
+
+- 규칙 결과(`Finding`)는 저장하지 않는다. 입실 임박·안내 미발송·체크아웃 지연은 시각에 따라 바뀌므로 저장하면 곧 틀린 값이 된다. 화면을 열 때마다 `evaluateRoom`으로 다시 계산하고, 매니저의 결정은 작업 상태(`approved`, `redo`)로 남긴다. 처음 설계의 `saveFindings`/`listFindings`는 이 이유로 뺐다.
+- 읽고 쓸 때 복사본을 주고받는다. 화면이 받은 객체를 고쳐도 저장값이 바뀌지 않는다(IndexedDB의 구조적 복제와 같은 동작을 메모리 구현도 따른다).
+- 시드 사진은 `public/seed`의 주소로, 현장 사진은 Blob으로 저장한다. 화면은 `kind`로 갈라 `<img src>`를 만든다.
+- 데모 데이터는 고정 시각이 아니라 `now`(10분 단위로 내림) 기준 상대 시각이다. 언제 시연해도 규칙 6종이 모두 걸리는 같은 장면이 나오고, 객실별 기대 예외는 `tests/seed.test.ts`가 고정한다. 안내 예정 시각도 정오 대신 상대 시각을 쓴다.
 
 `EvalContext = { now, room, task?, template?, reservations, config }`. 평가 단위는 객실(그 객실의 현재 작업과 예약)이다. 규칙은 `now`를 인자로 받아 시간에 의존하지 않는 순수 함수로 유지한다.
 
@@ -134,7 +147,8 @@ interface Repository {
 
 ## 검증 방식
 
-- 도메인 단위 테스트: `npm test` = `node --test tests/*.test.ts` (Node ≥22.18 타입 스트리핑, 설치 불필요). 규칙 6종·경계값·정렬, 점검표 고정, 사전 완결성(키·자리표시)과 `t()`, 규칙 결과 3개 언어 번역, 언어 결정, 토큰 해석, 시간 유틸(시간대 독립). 현재 76개 통과(TZ=UTC/Asia/Seoul/America/New_York 모두).
+- 도메인 단위 테스트: `npm test` = `node --test tests/*.test.ts` (Node ≥22.18 타입 스트리핑, 설치 불필요). 규칙 6종·경계값·정렬, 점검표 고정, 사전 완결성(키·자리표시)과 `t()`, 규칙 결과 3개 언어 번역, 언어 결정, 토큰 해석, 시간 유틸(시간대 독립). 저장소 계약(메모리), 데모 장면과 데이터 무결성. 현재 99개 통과(TZ=UTC/Asia/Seoul/America/New_York 모두).
+- IndexedDB 구현: Node에는 IndexedDB가 없어 `npm test`에서는 건너뛴다(SKIP으로 표시). 같은 계약(`tests/repositoryContract.ts`)을 tsc로 JS로 옮겨 Chromium의 실제 IndexedDB에서 돌려 11개 통과를 확인했다(2026-12-10). 일부러 고장 낸 구현(초기화 시 지우기 생략, 객실 정렬 생략)은 계약이 잡았다. 앱이 생기면 개발용 화면에서 같은 계약을 돌릴 수 있게 한다.
 - 타입 검사: `npm run typecheck` (`@types/node` 설치 후).
 - UI는 로컬에서 `npm install && npm run dev`로 확인 (샌드박스에서는 설치 불가).
 
