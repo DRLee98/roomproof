@@ -54,6 +54,7 @@ describe('도메인 값이 모두 사전에 있다', () => {
   it('규칙 이름, 심각도, 작업 상태, 객실 유형, 재청소 사유, 언어 이름', () => {
     const expected = [
       ...RULE_IDS.map((id) => `rule.${id}`),
+      ...RULE_IDS.map((id) => `action.${id}`),
       ...SEVERITIES.map((s) => `severity.${s}`),
       ...TASK_STATUSES.map((s) => `status.${s}`),
       ...ROOM_TYPES.map((r) => `roomType.${r}`),

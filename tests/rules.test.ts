@@ -126,6 +126,13 @@ describe('evidence-gaps', () => {
     const f = evidenceGaps(ctx({ task: locked, template: v2 }))
     assert.deepEqual(f.map((x) => [x.reasonKey, x.params.count, x.params.version]), [['finding.evidenceMissing', 1, 1]])
   })
+  it('승인했거나 재청소를 보낸 작업은 신호 없음 (매니저가 이미 봄)', () => {
+    const gappy = { evidence: [evidence('bed', -20), evidence('bath', -10, 'file')] }
+    assert.ok(evidenceGaps(ctx({ task: task(gappy) })).length > 0)
+    for (const status of ['approved', 'redo'] as const) {
+      assert.equal(evidenceGaps(ctx({ task: task({ ...gappy, status }) })).length, 0, status)
+    }
+  })
   it('고정본도 템플릿도 없으면 평가하지 않는다', () => {
     assert.equal(evidenceGaps(ctx({ task: task({ evidence: [] }), template: undefined })).length, 0)
   })
@@ -147,6 +154,13 @@ describe('too-fast / too-slow', () => {
     for (const start of [-15, -60]) {
       const f = durationOutlier(ctx({ task: task({ scan: { source: 'qr', startedAt: at(start), endedAt: at(0) } }) }))
       assert.equal(f.length, 0)
+    }
+  })
+  it('검토 대기일 때만: 승인·재청소 작업은 너무 빠르거나 느려도 신호 없음', () => {
+    const fast = { scan: { source: 'qr' as const, startedAt: at(-10), endedAt: at(0) } }
+    assert.equal(durationOutlier(ctx({ task: task(fast) })).length, 1)
+    for (const status of ['approved', 'redo'] as const) {
+      assert.equal(durationOutlier(ctx({ task: task({ ...fast, status }) })).length, 0, status)
     }
   })
   it('제출 전(endedAt 없음)은 계산하지 않는다', () => {

@@ -174,6 +174,7 @@ export function buildSeed(now: Date): SeedData {
         }),
         evidence,
         ...(redo && { redo: { reason: redo, requestedAt: at((end ?? 0) + 10) } }),
+        ...(status === 'approved' && end !== undefined && { approvedAt: at(end + 20) }),
       })
     }
   }

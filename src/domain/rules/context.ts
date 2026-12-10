@@ -29,7 +29,15 @@ export function previousStay(reservations: Reservation[], next: Reservation): Re
     .sort((a, b) => b.checkIn.localeCompare(a.checkIn))[0]
 }
 
-/** 작업이 매니저 검토로 넘어갔는지 (제출 또는 승인) */
+/** 청소가 끝나 입실을 막지 않는 상태인지 (제출 또는 승인). 입실 위험 판정용 */
 export function isSubmitted(task: CleaningTask | undefined): boolean {
   return task?.status === 'submitted' || task?.status === 'approved'
+}
+
+/**
+ * 매니저 결정을 기다리는 작업인지 (제출됨). 증빙·소요 시간 규칙은 검토용 신호라 이때만 낸다.
+ * 승인하거나 재청소를 보내면 매니저가 이미 본 것이므로 신호를 거둔다(다시 제출하면 다시 판정).
+ */
+export function awaitingReview(task: CleaningTask | undefined): task is CleaningTask {
+  return task?.status === 'submitted'
 }

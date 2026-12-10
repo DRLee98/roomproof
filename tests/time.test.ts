@@ -2,7 +2,7 @@
 
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import { addMinutes, noonOf } from '../src/lib/time.ts'
+import { addMinutes, formatClock, noonOf } from '../src/lib/time.ts'
 
 describe('noonOf', () => {
   it('KST 오후 체크인 → 같은 날 KST 정오(03:00Z)', () => {
@@ -23,5 +23,21 @@ describe('addMinutes', () => {
   it('분을 더하고 뺀다', () => {
     assert.equal(addMinutes('2026-12-12T05:00:00.000Z', 90), '2026-12-12T06:30:00.000Z')
     assert.equal(addMinutes('2026-12-12T05:00:00.000Z', -30), '2026-12-12T04:30:00.000Z')
+  })
+})
+
+describe('formatClock', () => {
+  it('실행 환경 시간대와 무관하게 KST 시:분', () => {
+    assert.equal(formatClock('2026-12-12T05:00:00.000Z'), '14:00')
+    assert.equal(formatClock('2026-12-12T15:05:00.000Z'), '00:05')
+    assert.equal(formatClock(new Date('2026-12-11T23:59:00.000Z')), '08:59')
+  })
+  it("읽을 수 없는 시각은 '-'", () => {
+    assert.equal(formatClock('garbage'), '-')
+    assert.equal(formatClock(''), '-')
+    assert.equal(formatClock(new Date(Number.NaN)), '-')
+  })
+  it('다른 시간대 오프셋도 받는다', () => {
+    assert.equal(formatClock('2026-12-12T05:00:00.000Z', 7 * 60), '12:00')
   })
 })

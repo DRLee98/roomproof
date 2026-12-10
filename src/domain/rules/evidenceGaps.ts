@@ -1,10 +1,10 @@
-// 규칙: 제출된 작업의 증빙 사진 문제 — 항목 누락, 파일 업로드, 몰아찍기.
+// 규칙: 검토 대기(제출) 작업의 증빙 사진 문제 — 항목 누락, 파일 업로드, 몰아찍기. 승인·재청소 뒤에는 내지 않는다.
 // 누락은 작업을 시작할 때 고정한 점검표로 판정한다. 고정본이 없는 예전 작업만 현재 템플릿을 쓴다.
 
 import { minutesBetween } from '../../lib/time.ts'
 import { checklistItems } from '../checklist.ts'
 import type { ChecklistItem, CleaningTask, Evidence, Finding } from '../types.ts'
-import { isSubmitted, type EvalContext, type Rule } from './context.ts'
+import { awaitingReview, type EvalContext, type Rule } from './context.ts'
 
 function missingItemIds(items: ChecklistItem[], evidence: Evidence[]): string[] {
   const captured = new Set(evidence.map((e) => e.itemId))
@@ -28,7 +28,7 @@ function finding(ctx: EvalContext, task: CleaningTask, reasonKey: string, params
 
 export const evidenceGaps: Rule = (ctx) => {
   const { task } = ctx
-  if (!task || !isSubmitted(task)) return []
+  if (!awaitingReview(task)) return []
   const items = checklistItems(task, ctx.template)
   if (!items) return []
 

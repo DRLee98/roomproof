@@ -94,7 +94,8 @@ export interface CleaningTask {
   scan?: ScanRecord // 스캔 전에는 없음
   checklist?: ChecklistSnapshot // 시작 전, 또는 고정 기능 이전에 시작한 작업은 없음
   evidence: Evidence[]
-  redo?: RedoRequest
+  redo?: RedoRequest // 마지막 재청소 요청. 다시 제출·승인돼도 기록으로 남긴다
+  approvedAt?: string // ISO
 }
 
 export const RULE_IDS = ['arrival-risk', 'guide-not-sent', 'late-checkout', 'evidence-gaps', 'too-fast', 'too-slow'] as const

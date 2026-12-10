@@ -1,6 +1,6 @@
 # ARCHITECTURE — 프로젝트 구조
 
-상태: **설계 승인(2026-12-10), 도메인·i18n·저장소 구현 완료 · UI 구현 전**. "현재 상태" 기준으로 덮어쓴다.
+상태: **설계 승인(2026-12-10), 도메인·i18n·저장소·매니저 화면 구현 완료 · 청소자 화면 구현 전**. "현재 상태" 기준으로 덮어쓴다.
 
 ## 폴더 구조
 
@@ -28,6 +28,7 @@ roomproof/
         index.ts         evaluateRoom(ctx) → Finding[]
       durations.ts       소요 시간과 기준 대비 비율
       checklist.ts       점검표 고정(lockChecklist), 작업 시작(startTask), 판정 항목(checklistItems)
+      review.ts          매니저 결정: approveTask, requestRedo (할 수 없는 결정은 이유와 함께 거절)
       locale.ts          resolveLocale(...)
       roomToken.ts       parseRoomToken(url) → {roomId, source}
     i18n/                ko.ts(키 기준), en.ts, vi.ts + index.ts(t, formatDuration, hasMessage)
@@ -36,13 +37,21 @@ roomproof/
       memory.ts          메모리 구현 (테스트, 서버 렌더링)
       indexedDb.ts       브라우저 저장소 구현 (표준 API만)
       seed.ts            데모 데이터 buildSeed(now): 16객실, 작업자 3명, now 기준 상대 시각
+      open.ts            앱이 쓸 저장소 열기: IndexedDB, 열거나 시드 넣기 실패 시 메모리로 대신, 비어 있으면 시드
     features/
-      worker/            청소자 화면 (작업 목록, 스캔, 촬영, 제출)
-      manager/           매니저 화면 (예외 큐, 사진 검토, 재청소 요청)
-    app/                 Next.js 라우트 (얇게 유지)
-    lib/time.ts          시간 계산 유틸
+      RepositoryProvider.tsx  data/open.ts로 저장소를 한 번 열어 화면에 나눠 줌
+      worker/            청소자 화면 (작업 목록, 스캔, 촬영, 제출) — 구현 전
+      manager/
+        board.ts         buildBoard: 객실별 판정과 세 묶음(손댈 객실·입실 예정·나머지), photoPairs, summarizeTask (순수 함수)
+        load.ts          화면이 한 번에 읽는 데이터 묶음(loadSnapshot)
+        ManagerApp.tsx   오늘 입실 관제 화면 (목록 · 상세 · 승인/재청소)
+        parts.tsx        저장된 사진, 소요 시간 막대, 목록 한 줄
+        manager.module.css  화면 배치 (1180px 이상 세 칸)
+    ui/                  공용 rp- 컴포넌트 스타일과 아이콘 (디자인 시스템에서 가져옴)
+    app/                 Next.js 라우트 (얇게 유지): layout(글꼴·토큰·저장소), /, /manager
+    lib/time.ts          시간 계산 유틸 (formatClock: 지점 시간대 "14:30")
   public/seed/           데모 기준·예시 사진 (SVG 일러스트)
-  tests/                 domain·i18n·data 단위 테스트 (node:test)
+  tests/                 domain·i18n·data·매니저 보드 단위 테스트 (node:test)
     repositoryContract.ts  저장소 계약. node:assert 없이 써서 브라우저에서도 같은 코드로 돌린다
 ```
 
@@ -90,9 +99,10 @@ RedoReason      'bedding_wrinkle' | 'bathroom_wet' | 'hair_found' | 'odor'
 | `domain/locale` | 언어 결정, Accept-Language 해석 | `resolveLocale(saved?, deviceLangs[]) → Locale` |
 | `domain/roomToken` | QR/NFC URL 생성·해석 (`/scan?room=…&src=qr\|nfc`) | `parseRoomToken(url) → {roomId, source} \| null` |
 | `i18n` | 문구 조회. 고른 언어에 없거나 비면 ko, ko에도 없으면 키 그대로. `{name}`은 값, `{name:duration}`은 분을 "1시간 15분"처럼 | `t(locale, key, params?) → string`, `formatDuration(locale, minutes)`, `hasMessage(key)` |
+| `domain/review` | 매니저 결정. 승인은 제출된 작업만, 재청소는 제출·승인된 작업. 기타 사유는 메모 필수 | `approveTask(task, now)`, `requestRedo(task, {reason, note?, now})` → `{ok, task} \| {ok:false, error}` |
 | `data/repository` | 저장소 추상화 | 아래 참고 |
 | `features/worker` | 청소자 흐름 UI | Repository + domain 사용 |
-| `features/manager` | 예외 큐·검토 UI | Repository + domain 사용 |
+| `features/manager` | 오늘 입실 관제 UI. 판정·묶음은 `board.ts` 순수 함수로 분리해 node 테스트 | `buildBoard({now, rooms, reservations, tasks, templates, workers, config}) → {attention, arriving, quiet, counts}` |
 
 ```ts
 interface Repository {
@@ -124,14 +134,15 @@ interface Repository {
 | ruleId | 조건 | 심각도 |
 |---|---|---|
 | `arrival-risk` | 다음 입실까지 60분 이하인데 작업이 제출되지 않음 | risk |
-| `too-fast` | 소요 시간이 객실 유형 기준의 0.5배 미만 | warn |
-| `too-slow` | 소요 시간이 기준의 2배 초과 | info |
+| `too-fast` | 검토 대기(제출) 작업의 소요 시간이 객실 유형 기준의 0.5배 미만 | warn |
+| `too-slow` | 검토 대기 작업의 소요 시간이 기준의 2배 초과 | info |
 | `guide-not-sent` | 안내 발송 예정 시각이 지났는데 발송 기록 없음. 경보는 체크인 후 6시간까지만 유지 | risk |
 | `late-checkout` | 다음 입실 **직전 투숙**의 체크아웃이 지연되어 다음 입실과 겹칠 위험(90분 이하). 더 오래된 예약은 보지 않음 | warn |
-| `evidence-gaps` | 제출된 작업에서 항목 사진 누락, 파일 업로드(`capturedVia='file'`), 또는 3장 이상이 2분 안에 몰려 촬영됨(몰아찍기). 누락은 작업에 고정된 점검표로 판정하고 `params.version`에 버전을 남긴다 | warn |
+| `evidence-gaps` | 검토 대기(제출) 작업에서 항목 사진 누락, 파일 업로드(`capturedVia='file'`), 또는 3장 이상이 2분 안에 몰려 촬영됨(몰아찍기). 누락은 작업에 고정된 점검표로 판정하고 `params.version`에 버전을 남긴다 | warn |
 
 안내 발송 예정 시각은 후기·숙소 안내에서 확인한 "체크인 당일 정오"를 목업 기본값으로 쓴다. `noonOf`는 실행 환경 시간대가 아니라 지점 시간대(KST, UTC+9 고정)로 계산한다. 서버가 UTC로 돌면 로컬 기준 계산은 KST 21시가 되기 때문이다.
 규칙은 확정 판정이 아니라 매니저가 먼저 볼 후보를 고르는 신호다.
+증빙·소요 시간 규칙(`evidence-gaps`, `too-fast`, `too-slow`)은 매니저 결정 전(`submitted`)에만 낸다. 승인하거나 재청소를 보내면 이미 본 신호라 목록에서 거두고, 다시 제출하면 다시 판정한다. 시간 규칙 셋은 청소 상태와 무관하게 남는다.
 
 ## 다국어
 
@@ -147,10 +158,12 @@ interface Repository {
 
 ## 검증 방식
 
-- 도메인 단위 테스트: `npm test` = `node --test tests/*.test.ts` (Node ≥22.18 타입 스트리핑, 설치 불필요). 규칙 6종·경계값·정렬, 점검표 고정, 사전 완결성(키·자리표시)과 `t()`, 규칙 결과 3개 언어 번역, 언어 결정, 토큰 해석, 시간 유틸(시간대 독립). 저장소 계약(메모리), 데모 장면과 데이터 무결성. 현재 99개 통과(TZ=UTC/Asia/Seoul/America/New_York 모두).
-- IndexedDB 구현: Node에는 IndexedDB가 없어 `npm test`에서는 건너뛴다(SKIP으로 표시). 같은 계약(`tests/repositoryContract.ts`)을 tsc로 JS로 옮겨 Chromium의 실제 IndexedDB에서 돌려 11개 통과를 확인했다(2026-12-10). 일부러 고장 낸 구현(초기화 시 지우기 생략, 객실 정렬 생략)은 계약이 잡았다. 앱이 생기면 개발용 화면에서 같은 계약을 돌릴 수 있게 한다.
-- 타입 검사: `npm run typecheck` (`@types/node` 설치 후).
-- UI는 로컬에서 `npm install && npm run dev`로 확인 (샌드박스에서는 설치 불가).
+- 도메인 단위 테스트: `npm test` = `node --test tests/*.test.ts` (Node ≥22.18 타입 스트리핑, 설치 불필요). 규칙 6종·경계값·정렬, 점검표 고정, 사전 완결성(키·자리표시)과 `t()`, 규칙 결과 3개 언어 번역, 언어 결정, 토큰 해석, 시간 유틸(시간대 독립). 저장소 계약(메모리), 데모 장면과 데이터 무결성. 매니저 결정(승인·재청소)과 보드 묶음·정렬·사진 짝짓기, 저장소 열기의 대체 경로. 현재 128개 통과(TZ=UTC/Asia/Seoul/America/New_York 모두).
+- IndexedDB 구현: Node에는 IndexedDB가 없어 `npm test`에서는 건너뛴다(SKIP으로 표시). 같은 계약(`tests/repositoryContract.ts`)을 tsc로 JS로 옮겨 Chromium의 실제 IndexedDB에서 돌려 11개 통과를 확인했다(2026-12-10, 커밋 전 다시 확인). 일부러 고장 낸 구현(초기화 시 지우기 생략, 객실 정렬 생략)은 계약이 잡았다. 앱이 생기면 개발용 화면에서 같은 계약을 돌릴 수 있게 한다.
+- 타입 검사: `npm run typecheck`. 빌드: `npm run build` (Next.js 15.5, 정적 페이지 3개).
+- 매니저 화면: `npm run dev`로 띄워 브라우저에서 확인했다(2026-12-10). 시드 장면의 묶음·정렬, 503 승인 → 입실 예정으로 이동, 403 재청소(기타 + 메모 없음 거절 → 메모 입력 후 전송), 새로고침 뒤 유지, 데모 초기화, 밝은·어두운 테마, 1440·1024·375px 폭(가로 넘침 없음).
+- 저장소 오류: 화면을 연 채 다른 곳에서 DB를 지워 연결을 끊고 "데모 초기화"를 누르면, 고치기 전에는 잡히지 않은 오류만 콘솔에 남고 화면은 그대로였다. 지금은 "저장소를 읽거나 쓰지 못했어요. 새로고침해 주세요"를 보이고, 새로고침하면 DB를 다시 만들어 시드한다(브라우저에서 확인). 승인·재청소 저장 실패도 브라우저 영어 원문 대신 같은 문구를 보인다.
+- `npm audit`: next 15에 묶인 postcss 경고 2건. 고치려면 next 16(호환성 깨짐)이 필요해 과제 기간에는 올리지 않는다. 빌드 시점 CSS 처리라 데모 런타임 입력과는 닿지 않는다.
 
 ## 설계 판단 요약
 
@@ -159,3 +172,5 @@ interface Repository {
 - Repository 인터페이스는 하나만 둔다: 과잉 추상화를 피하되 실서비스 전환 지점은 확보한다.
 - 점검표를 작업 시작 때 고정하는 이유: 매니저가 낮에 점검표를 고치면, 고정하지 않은 구조에서는 이미 보낸 작업의 "사진 누락" 판정이 소급해서 바뀐다(항목이 늘면 없던 누락이 생기고, 빠지면 있던 누락이 사라진다). 고정본이 없는 예전 작업만 현재 템플릿으로 판정한다.
 - `domain`을 프레임워크와 분리한 이유: 핵심 가치(규칙)를 UI 없이 검증할 수 있다.
+- "입실 예정"을 달력 날짜(오늘) 대신 24시간 폭으로 정한 이유: 자정 무렵 시연이나 새벽 입실에서 같은 장면이 유지되고, 지점 시간대 날짜 계산을 화면에 끌어오지 않아도 된다.
+- 매니저 화면은 판정·묶음(`board.ts`)과 그리기(`ManagerApp.tsx`)를 나눴다. 정렬·묶음은 node 테스트로 고정하고, 화면은 브라우저에서 흐름을 확인한다.

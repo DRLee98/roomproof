@@ -1,0 +1,99 @@
+/* 디자인 토큰 (디자인 시스템 v4에서 가져옴). 밝은 테마가 기본이고 기기가 어두운 테마면 따라간다 */
+:root {
+  --bg: #f2f4f6;
+  --surface: #ffffff;
+  --fill: #f2f4f6;
+  --fill-strong: #e5e8eb;
+  --line: #e5e8eb;
+  --line-strong: #7d8794;
+  --text: #191f28;
+  --text-secondary: #4e5968;
+  --text-tertiary: #58636f;
+  --text-disabled: #b0b8c1;
+  --brand: #1b64f2;
+  --brand-pressed: #1550c8;
+  --on-brand: #ffffff;
+  --brand-soft: #e8f1ff;
+  --brand-text: #1a5ad8;
+  --critical: #e02b2b;
+  --on-critical: #ffffff;
+  --critical-soft: #fdecec;
+  --critical-text: #c41f1f;
+  --warning: #ff9a1f;
+  --on-warning: #17191e;
+  --warning-soft: #fff4e3;
+  --warning-text: #a2560a;
+  --positive: #14a05c;
+  --positive-soft: #e3f5eb;
+  --positive-text: #0a7a45;
+  --scrim: rgba(15, 16, 19, 0.6);
+  --on-scrim: #ffffff;
+  --shadow-float: 0 2px 8px rgba(15, 16, 19, 0.06), 0 12px 32px rgba(15, 16, 19, 0.08);
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 16px;
+  --radius-xl: 20px;
+  --radius-pill: 999px;
+  --control-sm: 32px;
+  --control-md: 40px;
+  --control-lg: 56px;
+  --font-sans: var(--font-inter), "Noto Sans KR", "Apple SD Gothic Neo", system-ui, -apple-system, "Segoe UI", sans-serif;
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0f1114;
+    --surface: #1a1d21;
+    --fill: #24282d;
+    --fill-strong: #30353b;
+    --line: #2b3036;
+    --line-strong: #6f7a86;
+    --text: #f2f4f6;
+    --text-secondary: #b0b8c1;
+    --text-tertiary: #9aa4b0;
+    --text-disabled: #4e5968;
+    --brand: #4d8dff;
+    --brand-pressed: #6ea2ff;
+    --on-brand: #071226;
+    --brand-soft: #15253f;
+    --brand-text: #82b1ff;
+    --critical: #ff6363;
+    --on-critical: #2b0606;
+    --critical-soft: #3a1717;
+    --critical-text: #ff8f8f;
+    --warning: #ffae4a;
+    --on-warning: #17191e;
+    --warning-soft: #38280f;
+    --warning-text: #ffc27a;
+    --positive: #3fcf86;
+    --positive-soft: #11291d;
+    --positive-text: #62dc9c;
+    --shadow-float: 0 2px 8px rgba(0, 0, 0, 0.4), 0 12px 32px rgba(0, 0, 0, 0.5);
+    color-scheme: dark;
+  }
+}
+
+html, body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
+*, *::before, *::after { box-sizing: border-box; }
+a { color: var(--brand-text); }
+button, input, textarea { font: inherit; }
+:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+.title-xl { font-size: 26px; line-height: 34px; font-weight: 700; letter-spacing: -0.02em; }
+.title-lg { font-size: 20px; line-height: 28px; font-weight: 700; letter-spacing: -0.015em; }
+.title-md { font-size: 17px; line-height: 24px; font-weight: 600; letter-spacing: -0.01em; }
+.body-md { font-size: 14px; line-height: 20px; font-weight: 400; }
+.label-md { font-size: 14px; line-height: 20px; font-weight: 600; }
+.label-sm { font-size: 12px; line-height: 16px; font-weight: 600; }
+.caption { font-size: 12px; line-height: 16px; font-weight: 400; }
+.numeric { font-variant-numeric: tabular-nums; }

@@ -1,12 +1,12 @@
 // 규칙: 객실 유형 기준 대비 소요 시간이 지나치게 짧거나(too-fast) 긴(too-slow) 작업.
-// 개인 순위가 아니라 "이 작업을 한 번 더 볼 이유"로만 쓴다.
+// 개인 순위가 아니라 "이 작업을 한 번 더 볼 이유"로만 쓴다. 그래서 검토 대기(제출) 작업에만 낸다.
 
 import { durationRatio, taskDurationMinutes } from '../durations.ts'
 import type { Finding } from '../types.ts'
-import type { Rule } from './context.ts'
+import { awaitingReview, type Rule } from './context.ts'
 
 export const durationOutlier: Rule = ({ room, task, config }) => {
-  if (!task) return []
+  if (!awaitingReview(task)) return []
   const ratio = durationRatio(task, room.type, config)
   if (ratio === null) return []
 
