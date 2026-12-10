@@ -1,12 +1,14 @@
 // 규칙: 제출된 작업의 증빙 사진 문제 — 항목 누락, 파일 업로드, 몰아찍기.
+// 누락은 작업을 시작할 때 고정한 점검표로 판정한다. 고정본이 없는 예전 작업만 현재 템플릿을 쓴다.
 
 import { minutesBetween } from '../../lib/time.ts'
-import type { ChecklistTemplate, CleaningTask, Evidence, Finding } from '../types.ts'
+import { checklistItems } from '../checklist.ts'
+import type { ChecklistItem, CleaningTask, Evidence, Finding } from '../types.ts'
 import { isSubmitted, type EvalContext, type Rule } from './context.ts'
 
-function missingItemIds(template: ChecklistTemplate, evidence: Evidence[]): string[] {
+function missingItemIds(items: ChecklistItem[], evidence: Evidence[]): string[] {
   const captured = new Set(evidence.map((e) => e.itemId))
-  return template.items.filter((i) => !captured.has(i.id)).map((i) => i.id)
+  return items.filter((i) => !captured.has(i.id)).map((i) => i.id)
 }
 
 /** 첫 사진부터 마지막 사진까지 걸린 분 */
@@ -25,13 +27,17 @@ function finding(ctx: EvalContext, task: CleaningTask, reasonKey: string, params
 }
 
 export const evidenceGaps: Rule = (ctx) => {
-  const { task, template } = ctx
-  if (!task || !template || !isSubmitted(task)) return []
+  const { task } = ctx
+  if (!task || !isSubmitted(task)) return []
+  const items = checklistItems(task, ctx.template)
+  if (!items) return []
 
   const results: Finding[] = []
-  const missing = missingItemIds(template, task.evidence)
+  const missing = missingItemIds(items, task.evidence)
   if (missing.length > 0) {
-    results.push(finding(ctx, task, 'finding.evidenceMissing', { count: missing.length }))
+    const params: Finding['params'] = { count: missing.length }
+    if (task.checklist) params.version = task.checklist.version // 매니저 화면: "점검표 v3 기준"
+    results.push(finding(ctx, task, 'finding.evidenceMissing', params))
   }
   const fromFile = task.evidence.filter((e) => e.capturedVia === 'file').length
   if (fromFile > 0) {

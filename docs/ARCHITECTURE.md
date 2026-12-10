@@ -27,6 +27,7 @@ roomproof/
         durationOutlier.ts  too-fast / too-slow (같은 계산의 양 끝)
         index.ts         evaluateRoom(ctx) → Finding[]
       durations.ts       소요 시간과 기준 대비 비율
+      checklist.ts       점검표 고정(lockChecklist), 작업 시작(startTask), 판정 항목(checklistItems)
       locale.ts          resolveLocale(...)
       roomToken.ts       parseRoomToken(url) → {roomId, source}
     i18n/                사전(ko, en, vi) + t()
@@ -61,9 +62,11 @@ Room            { id, branchId, name, type: RoomType }
 Reservation     { id, roomId, checkIn: ISO, checkOut: ISO, actualCheckOut?: ISO,
                   guideSentAt?: ISO, guideDueAt: ISO }
 ChecklistItem   { id, labelKey, referencePhotoId }
-ChecklistTemplate { roomType, items: ChecklistItem[] }
+ChecklistTemplate { id, version, roomType, items: ChecklistItem[] }   // 항목을 바꾸면 version을 올린다
+ChecklistSnapshot { templateId, version, items: ChecklistItem[], lockedAt: ISO }  // 작업 시작 때 복사
 Evidence        { itemId, photoId, capturedAt: ISO, capturedVia: 'live' | 'file' }
 CleaningTask    { id, roomId, workerId, scan: { source: ScanSource, startedAt, endedAt? },
+                  checklist?: ChecklistSnapshot,
                   evidence: Evidence[], status: 'assigned'|'in_progress'|'submitted'|'approved'|'redo' }
 Finding         { ruleId, severity, roomId, taskId?, reasonKey, params }
 RedoReason      'bedding_wrinkle' | 'bathroom_wet' | 'hair_found' | 'odor'
@@ -77,6 +80,7 @@ RedoReason      'bedding_wrinkle' | 'bathroom_wet' | 'hair_found' | 'odor'
 | `domain/rules/*` | 규칙 하나가 하나의 위험 판단 | `(ctx: EvalContext) → Finding[]` |
 | `domain/rules/index` | 한 객실에 전체 규칙 실행, 심각도순 정렬 | `evaluateRoom(ctx) → Finding[]` |
 | `domain/durations` | 객실 유형 기준 대비 소요 시간 비율 | `(task, config) → ratio` |
+| `domain/checklist` | 작업 시작 때 점검표를 복사해 고정. 다시 찍어도 처음 고정본 유지 | `startTask(task, {source, template, now}) → task`, `checklistItems(task, template?) → items \| null` |
 | `domain/locale` | 언어 결정, Accept-Language 해석 | `resolveLocale(saved?, deviceLangs[]) → Locale` |
 | `domain/roomToken` | QR/NFC URL 생성·해석 (`/scan?room=…&src=qr\|nfc`) | `parseRoomToken(url) → {roomId, source} \| null` |
 | `i18n` | 문구 조회, 없으면 ko 폴백 | `t(locale, key, params?) → string` |
@@ -109,7 +113,7 @@ interface Repository {
 | `too-slow` | 소요 시간이 기준의 2배 초과 | info |
 | `guide-not-sent` | 안내 발송 예정 시각이 지났는데 발송 기록 없음. 경보는 체크인 후 6시간까지만 유지 | risk |
 | `late-checkout` | 다음 입실 **직전 투숙**의 체크아웃이 지연되어 다음 입실과 겹칠 위험(90분 이하). 더 오래된 예약은 보지 않음 | warn |
-| `evidence-gaps` | 제출된 작업에서 항목 사진 누락, 파일 업로드(`capturedVia='file'`), 또는 3장 이상이 2분 안에 몰려 촬영됨(몰아찍기) | warn |
+| `evidence-gaps` | 제출된 작업에서 항목 사진 누락, 파일 업로드(`capturedVia='file'`), 또는 3장 이상이 2분 안에 몰려 촬영됨(몰아찍기). 누락은 작업에 고정된 점검표로 판정하고 `params.version`에 버전을 남긴다 | warn |
 
 안내 발송 예정 시각은 후기·숙소 안내에서 확인한 "체크인 당일 정오"를 목업 기본값으로 쓴다. `noonOf`는 실행 환경 시간대가 아니라 지점 시간대(KST, UTC+9 고정)로 계산한다. 서버가 UTC로 돌면 로컬 기준 계산은 KST 21시가 되기 때문이다.
 규칙은 확정 판정이 아니라 매니저가 먼저 볼 후보를 고르는 신호다.
@@ -125,7 +129,7 @@ interface Repository {
 
 ## 검증 방식
 
-- 도메인 단위 테스트: `npm test` = `node --test tests/*.test.ts` (Node ≥22.18 타입 스트리핑, 설치 불필요). 규칙 6종·경계값·정렬, 언어 결정, 토큰 해석, 시간 유틸(시간대 독립). 현재 44개 통과(TZ=UTC/Asia/Seoul/America/New_York 모두).
+- 도메인 단위 테스트: `npm test` = `node --test tests/*.test.ts` (Node ≥22.18 타입 스트리핑, 설치 불필요). 규칙 6종·경계값·정렬, 점검표 고정, 언어 결정, 토큰 해석, 시간 유틸(시간대 독립). 현재 55개 통과(TZ=UTC/Asia/Seoul/America/New_York 모두).
 - 타입 검사: `npm run typecheck` (`@types/node` 설치 후).
 - UI는 로컬에서 `npm install && npm run dev`로 확인 (샌드박스에서는 설치 불가).
 
@@ -134,4 +138,5 @@ interface Repository {
 - 규칙을 파일 하나씩 분리한 이유: 규칙 추가가 파일 추가로 끝나고, 개별 단위 테스트가 쉽다. 단 too-fast/too-slow는 같은 비율 계산의 양 끝이라 한 파일에 둔다.
 - 몰아찍기 판정을 "항목 간 간격"이 아니라 "전체 촬영 시간 폭"으로 정한 이유: 인접 항목은 연달아 찍는 게 정상이라 간격 기준은 오탐이 많다. 청소 과정 중이 아니라 끝에 한꺼번에 찍었는지가 실제 의심 신호다.
 - Repository 인터페이스는 하나만 둔다: 과잉 추상화를 피하되 실서비스 전환 지점은 확보한다.
+- 점검표를 작업 시작 때 고정하는 이유: 매니저가 낮에 점검표를 고치면, 고정하지 않은 구조에서는 이미 보낸 작업의 "사진 누락" 판정이 소급해서 바뀐다(항목이 늘면 없던 누락이 생기고, 빠지면 있던 누락이 사라진다). 고정본이 없는 예전 작업만 현재 템플릿으로 판정한다.
 - `domain`을 프레임워크와 분리한 이유: 핵심 가치(규칙)를 UI 없이 검증할 수 있다.

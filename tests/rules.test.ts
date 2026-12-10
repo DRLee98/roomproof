@@ -8,7 +8,8 @@ import { evidenceGaps } from '../src/domain/rules/evidenceGaps.ts'
 import { guideNotSent } from '../src/domain/rules/guideNotSent.ts'
 import { evaluateRoom } from '../src/domain/rules/index.ts'
 import { lateCheckout } from '../src/domain/rules/lateCheckout.ts'
-import { at, ctx, evidence, reservation, task } from './fixtures.ts'
+import { lockChecklist } from '../src/domain/checklist.ts'
+import { NOW, at, ctx, evidence, reservation, task, template } from './fixtures.ts'
 
 describe('arrival-risk', () => {
   it('입실 60분 전인데 진행 중이면 위험', () => {
@@ -113,6 +114,20 @@ describe('evidence-gaps', () => {
   })
   it('제출 전 작업은 평가하지 않는다', () => {
     assert.equal(evidenceGaps(ctx({ task: task({ status: 'in_progress', evidence: [] }) })).length, 0)
+  })
+  it('시작한 뒤 템플릿에 항목이 늘어도 고정본 기준으로 판정 (누락 아님)', () => {
+    const locked = task({ checklist: lockChecklist(template, NOW) })
+    const v2 = { ...template, version: 2, items: [...template.items, { id: 'fridge', labelKey: 'item.fridge', referencePhotoId: 'ref-fridge' }] }
+    assert.equal(evidenceGaps(ctx({ task: locked, template: v2 })).length, 0)
+  })
+  it('시작한 뒤 템플릿에서 항목이 빠져도 고정본 기준으로 누락을 잡고 버전을 남긴다', () => {
+    const locked = task({ checklist: lockChecklist(template, NOW), evidence: [evidence('bed', -20), evidence('bath', -10)] })
+    const v2 = { ...template, version: 2, items: template.items.filter((i) => i.id !== 'trash') }
+    const f = evidenceGaps(ctx({ task: locked, template: v2 }))
+    assert.deepEqual(f.map((x) => [x.reasonKey, x.params.count, x.params.version]), [['finding.evidenceMissing', 1, 1]])
+  })
+  it('고정본도 템플릿도 없으면 평가하지 않는다', () => {
+    assert.equal(evidenceGaps(ctx({ task: task({ evidence: [] }), template: undefined })).length, 0)
   })
 })
 

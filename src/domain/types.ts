@@ -41,8 +41,18 @@ export interface ChecklistItem {
 }
 
 export interface ChecklistTemplate {
+  id: string
+  version: number // 항목을 바꿀 때마다 올린다
   roomType: RoomType
   items: ChecklistItem[]
+}
+
+/** 작업을 시작할 때 고정한 점검표. 이후 템플릿이 바뀌어도 이 작업은 이 항목으로 판정한다 */
+export interface ChecklistSnapshot {
+  templateId: string
+  version: number
+  items: ChecklistItem[]
+  lockedAt: string // ISO
 }
 
 export interface Evidence {
@@ -70,6 +80,7 @@ export interface CleaningTask {
   workerId: string
   status: TaskStatus
   scan?: ScanRecord // 스캔 전에는 없음
+  checklist?: ChecklistSnapshot // 시작 전, 또는 고정 기능 이전에 시작한 작업은 없음
   evidence: Evidence[]
   redo?: RedoRequest
 }

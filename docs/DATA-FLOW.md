@@ -14,11 +14,14 @@
 ```
 작업 목록 조회   Repository.listTasks({workerId}) → 내 작업(객실, 상태)
 객실 QR 스캔     카메라로 QR 읽기 → parseRoomToken(url) → {roomId, source}
-                 → task.scan = {source, startedAt}, status=in_progress
-점검표 표시      Repository.getTemplate(room.type) → 항목 + 기준 사진 (t(locale,labelKey))
+                 → Repository.getTemplate(room.type)
+                 → startTask(task, {source, template, now}) → scan 시작 시각 + 점검표 고정(checklist), status=in_progress
+                   (다시 찍으면 처음 시각과 고정본 유지) → saveTask
+점검표 표시      task.checklist.items → 항목 + 기준 사진 (t(locale,labelKey))
 항목별 촬영      getUserMedia 촬영 → savePhoto(blob) → Evidence{itemId, photoId, capturedAt, capturedVia:'live'}
 제출             task.scan.endedAt, status=submitted → saveTask
 평가             evaluateRoom({now, room, task, template, reservations, config}) → Finding[] → saveFindings
+                 (사진 누락은 task.checklist 기준. template은 고정본이 없는 예전 작업용)
 ```
 
 ## 2. 매니저: 예외 검토

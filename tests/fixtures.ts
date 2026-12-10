@@ -13,6 +13,8 @@ export function at(minutesFromNow: number): string {
 export const room: Room = { id: 'r-101', branchId: 'b-1', name: '101', type: 'studio' }
 
 export const template: ChecklistTemplate = {
+  id: 'tpl-studio',
+  version: 1,
   roomType: 'studio',
   items: [
     { id: 'bed', labelKey: 'item.bed', referencePhotoId: 'ref-bed' },
