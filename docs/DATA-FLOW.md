@@ -47,7 +47,9 @@
 ```
 요청/로드        saved(cookie) , deviceLangs(navigator.languages) → resolveLocale → Locale
 수동 변경        선택 → cookie 저장 → 화면 갱신
-문구 조회        t(locale, key, params) → 없으면 ko 폴백
+문구 조회        t(locale, key, params) → 고른 언어에 없거나 비면 ko, ko에도 없으면 키 그대로
+                 예외 목록: 제목 t(locale, 'rule.'+ruleId), 내용 t(locale, reasonKey, params)
+                 재청소 사유: 매니저는 RedoReason 코드만 저장 → 청소자 화면이 t(청소자 언어, 'redo.'+reason)
 ```
 
 ## 5. 확장 지점 (구현하지 않음)

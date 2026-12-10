@@ -30,7 +30,7 @@ roomproof/
       checklist.ts       점검표 고정(lockChecklist), 작업 시작(startTask), 판정 항목(checklistItems)
       locale.ts          resolveLocale(...)
       roomToken.ts       parseRoomToken(url) → {roomId, source}
-    i18n/                사전(ko, en, vi) + t()
+    i18n/                ko.ts(키 기준), en.ts, vi.ts + index.ts(t, formatDuration, hasMessage)
     data/
       repository.ts      Repository 인터페이스
       indexedDb.ts       브라우저 저장소 구현
@@ -40,7 +40,7 @@ roomproof/
       manager/           매니저 화면 (예외 큐, 사진 검토, 재청소 요청)
     app/                 Next.js 라우트 (얇게 유지)
     lib/time.ts          시간 계산 유틸
-  tests/                 domain 단위 테스트 (node:test)
+  tests/                 domain·i18n 단위 테스트 (node:test)
 ```
 
 각 파일 상단에 역할을 한 줄 주석으로 적는다.
@@ -73,6 +73,8 @@ RedoReason      'bedding_wrinkle' | 'bathroom_wet' | 'hair_found' | 'odor'
               | 'trash_left' | 'amenity_missing' | 'dust' | 'other'
 ```
 
+화면이 목록으로 보여 줘야 하는 값(`REDO_REASONS`, `SEVERITIES`, `TASK_STATUSES`, `ROOM_TYPES`, `RULE_IDS`)은 `as const` 배열로 두고 타입을 배열에서 뽑는다. 사유 선택지와 심각도 필터가 이 배열을 쓰고, 테스트는 값마다 사전 키가 있는지 이 배열로 확인한다.
+
 ## 모듈 책임과 인터페이스
 
 | 블록 | 책임 | 입력 → 출력 |
@@ -83,7 +85,7 @@ RedoReason      'bedding_wrinkle' | 'bathroom_wet' | 'hair_found' | 'odor'
 | `domain/checklist` | 작업 시작 때 점검표를 복사해 고정. 다시 찍어도 처음 고정본 유지 | `startTask(task, {source, template, now}) → task`, `checklistItems(task, template?) → items \| null` |
 | `domain/locale` | 언어 결정, Accept-Language 해석 | `resolveLocale(saved?, deviceLangs[]) → Locale` |
 | `domain/roomToken` | QR/NFC URL 생성·해석 (`/scan?room=…&src=qr\|nfc`) | `parseRoomToken(url) → {roomId, source} \| null` |
-| `i18n` | 문구 조회, 없으면 ko 폴백 | `t(locale, key, params?) → string` |
+| `i18n` | 문구 조회. 고른 언어에 없거나 비면 ko, ko에도 없으면 키 그대로. `{name}`은 값, `{name:duration}`은 분을 "1시간 15분"처럼 | `t(locale, key, params?) → string`, `formatDuration(locale, minutes)`, `hasMessage(key)` |
 | `data/repository` | 저장소 추상화 | 아래 참고 |
 | `features/worker` | 청소자 흐름 UI | Repository + domain 사용 |
 | `features/manager` | 예외 큐·검토 UI | Repository + domain 사용 |
@@ -126,10 +128,13 @@ interface Repository {
 - 점검표 항목은 `labelKey`만 갖고 문구는 사전에 둔다. 항목마다 기준 사진을 함께 보여 언어 의존을 줄인다.
 - 재청소 사유는 `RedoReason` 코드로만 전달하고 청소자 화면에서 번역한다 (자유 입력은 사진과 함께 `other`일 때만).
 - 매니저 화면은 한국어 고정. 번역 문구는 AI 초안이며 원어민 검수 필요(README에 명시).
+- `ko.ts`가 키의 기준이다. `en`, `vi`는 `Messages` 타입이라 키가 빠지면 타입 오류가 나고, 테스트가 키 집합과 자리표시 이름까지 ko와 같은지 한 번 더 본다. 사전은 화면 구분 없이 세 언어 모두 같은 키를 갖는다(매니저 문구 포함, 검사를 단순하게).
+- 영어 복수형 처리를 피하려고 개수는 "Photos left: {count}" 꼴로 쓴다. 복수형 엔진은 언어 3개 규모에 과하다.
+- 규칙 결과 문구는 `t(locale, finding.reasonKey, finding.params)`, 제목은 `t(locale, 'rule.' + finding.ruleId)`. 점검 항목 촬영 안내는 `labelKey + '.hint'`.
 
 ## 검증 방식
 
-- 도메인 단위 테스트: `npm test` = `node --test tests/*.test.ts` (Node ≥22.18 타입 스트리핑, 설치 불필요). 규칙 6종·경계값·정렬, 점검표 고정, 언어 결정, 토큰 해석, 시간 유틸(시간대 독립). 현재 55개 통과(TZ=UTC/Asia/Seoul/America/New_York 모두).
+- 도메인 단위 테스트: `npm test` = `node --test tests/*.test.ts` (Node ≥22.18 타입 스트리핑, 설치 불필요). 규칙 6종·경계값·정렬, 점검표 고정, 사전 완결성(키·자리표시)과 `t()`, 규칙 결과 3개 언어 번역, 언어 결정, 토큰 해석, 시간 유틸(시간대 독립). 현재 76개 통과(TZ=UTC/Asia/Seoul/America/New_York 모두).
 - 타입 검사: `npm run typecheck` (`@types/node` 설치 후).
 - UI는 로컬에서 `npm install && npm run dev`로 확인 (샌드박스에서는 설치 불가).
 

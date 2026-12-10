@@ -1,21 +1,27 @@
 // 도메인 핵심 타입. 다른 계층을 import하지 않는다.
+// 화면이 목록으로 보여 줘야 하는 값(사유 선택, 심각도 필터 등)은 배열로 두고 타입을 배열에서 뽑는다.
 
-export type RoomType = 'studio' | 'twin' | 'suite' // 가정값
+export const ROOM_TYPES = ['studio', 'twin', 'suite'] as const // 가정값
+export type RoomType = (typeof ROOM_TYPES)[number]
 export type Locale = 'ko' | 'en' | 'vi'
 export type ScanSource = 'qr' | 'nfc'
-export type Severity = 'info' | 'warn' | 'risk'
+export const SEVERITIES = ['risk', 'warn', 'info'] as const // 심각한 순서
+export type Severity = (typeof SEVERITIES)[number]
 export type CaptureVia = 'live' | 'file'
-export type TaskStatus = 'assigned' | 'in_progress' | 'submitted' | 'approved' | 'redo'
+export const TASK_STATUSES = ['assigned', 'in_progress', 'submitted', 'approved', 'redo'] as const
+export type TaskStatus = (typeof TASK_STATUSES)[number]
 
-export type RedoReason =
-  | 'bedding_wrinkle'
-  | 'bathroom_wet'
-  | 'hair_found'
-  | 'odor'
-  | 'trash_left'
-  | 'amenity_missing'
-  | 'dust'
-  | 'other'
+export const REDO_REASONS = [
+  'bedding_wrinkle',
+  'bathroom_wet',
+  'hair_found',
+  'odor',
+  'trash_left',
+  'amenity_missing',
+  'dust',
+  'other',
+] as const
+export type RedoReason = (typeof REDO_REASONS)[number]
 
 export interface Room {
   id: string
@@ -85,13 +91,8 @@ export interface CleaningTask {
   redo?: RedoRequest
 }
 
-export type RuleId =
-  | 'arrival-risk'
-  | 'guide-not-sent'
-  | 'late-checkout'
-  | 'evidence-gaps'
-  | 'too-fast'
-  | 'too-slow'
+export const RULE_IDS = ['arrival-risk', 'guide-not-sent', 'late-checkout', 'evidence-gaps', 'too-fast', 'too-slow'] as const
+export type RuleId = (typeof RULE_IDS)[number]
 
 export interface Finding {
   ruleId: RuleId
