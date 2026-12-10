@@ -1,0 +1,137 @@
+# ARCHITECTURE — 프로젝트 구조
+
+상태: **설계 승인(2026-12-10), 도메인 구현 완료 · UI 구현 전**. "현재 상태" 기준으로 덮어쓴다.
+
+## 폴더 구조
+
+```
+roomproof/
+  README.md              문제 정의, 범위, 가정, 실행 방법, 한계
+  PLAN.md                목표, 작업 목록, 진행 상황 (이어받기용)
+  docs/
+    RESEARCH.md          조사와 근거
+    VISION.md            확장 방향 (과제 범위 밖)
+    ARCHITECTURE.md      본 문서
+    DATA-FLOW.md         데이터 흐름
+    AI-LOG.md            AI 활용·검토 기록
+  src/
+    domain/              프레임워크 무관 순수 로직 (테스트의 중심)
+      types.ts           핵심 타입
+      config.ts          규칙 임계값, 객실 유형별 기준 소요 시간 (가정값)
+      rules/             규칙 한 개당 파일 하나
+        context.ts       EvalContext, Rule 타입, 예약 조회 헬퍼
+        arrivalRisk.ts
+        guideNotSent.ts
+        lateCheckout.ts
+        evidenceGaps.ts
+        durationOutlier.ts  too-fast / too-slow (같은 계산의 양 끝)
+        index.ts         evaluateRoom(ctx) → Finding[]
+      durations.ts       소요 시간과 기준 대비 비율
+      locale.ts          resolveLocale(...)
+      roomToken.ts       parseRoomToken(url) → {roomId, source}
+    i18n/                사전(ko, en, vi) + t()
+    data/
+      repository.ts      Repository 인터페이스
+      indexedDb.ts       브라우저 저장소 구현
+      seed.ts            목업 데이터
+    features/
+      worker/            청소자 화면 (작업 목록, 스캔, 촬영, 제출)
+      manager/           매니저 화면 (예외 큐, 사진 검토, 재청소 요청)
+    app/                 Next.js 라우트 (얇게 유지)
+    lib/time.ts          시간 계산 유틸
+  tests/                 domain 단위 테스트 (node:test)
+```
+
+각 파일 상단에 역할을 한 줄 주석으로 적는다.
+
+## 계층과 의존 방향
+
+`app` → `features` → `domain`, `i18n`, `data(인터페이스)`.
+`domain`은 순수 유틸인 `lib/time`만 import하고 다른 계층은 import하지 않는다. `data`의 구현체(IndexedDB)는 `features`가 아니라 앱 시작 지점에서만 주입한다.
+
+## 핵심 타입 (types.ts)
+
+```ts
+type RoomType = 'studio' | 'twin' | 'suite'            // 가정값
+type Locale = 'ko' | 'en' | 'vi'
+type ScanSource = 'qr' | 'nfc'
+type Severity = 'info' | 'warn' | 'risk'
+
+Room            { id, branchId, name, type: RoomType }
+Reservation     { id, roomId, checkIn: ISO, checkOut: ISO, actualCheckOut?: ISO,
+                  guideSentAt?: ISO, guideDueAt: ISO }
+ChecklistItem   { id, labelKey, referencePhotoId }
+ChecklistTemplate { roomType, items: ChecklistItem[] }
+Evidence        { itemId, photoId, capturedAt: ISO, capturedVia: 'live' | 'file' }
+CleaningTask    { id, roomId, workerId, scan: { source: ScanSource, startedAt, endedAt? },
+                  evidence: Evidence[], status: 'assigned'|'in_progress'|'submitted'|'approved'|'redo' }
+Finding         { ruleId, severity, roomId, taskId?, reasonKey, params }
+RedoReason      'bedding_wrinkle' | 'bathroom_wet' | 'hair_found' | 'odor'
+              | 'trash_left' | 'amenity_missing' | 'dust' | 'other'
+```
+
+## 모듈 책임과 인터페이스
+
+| 블록 | 책임 | 입력 → 출력 |
+|---|---|---|
+| `domain/rules/*` | 규칙 하나가 하나의 위험 판단 | `(ctx: EvalContext) → Finding[]` |
+| `domain/rules/index` | 한 객실에 전체 규칙 실행, 심각도순 정렬 | `evaluateRoom(ctx) → Finding[]` |
+| `domain/durations` | 객실 유형 기준 대비 소요 시간 비율 | `(task, config) → ratio` |
+| `domain/locale` | 언어 결정, Accept-Language 해석 | `resolveLocale(saved?, deviceLangs[]) → Locale` |
+| `domain/roomToken` | QR/NFC URL 생성·해석 (`/scan?room=…&src=qr\|nfc`) | `parseRoomToken(url) → {roomId, source} \| null` |
+| `i18n` | 문구 조회, 없으면 ko 폴백 | `t(locale, key, params?) → string` |
+| `data/repository` | 저장소 추상화 | 아래 참고 |
+| `features/worker` | 청소자 흐름 UI | Repository + domain 사용 |
+| `features/manager` | 예외 큐·검토 UI | Repository + domain 사용 |
+
+```ts
+interface Repository {
+  listRooms(branchId: string): Promise<Room[]>
+  getTemplate(type: RoomType): Promise<ChecklistTemplate>
+  listReservations(roomId: string): Promise<Reservation[]>
+  listTasks(filter?: { status?: TaskStatus; workerId?: string }): Promise<CleaningTask[]>
+  saveTask(task: CleaningTask): Promise<void>
+  savePhoto(blob: Blob): Promise<string>            // photoId
+  getPhoto(photoId: string): Promise<Blob>
+  saveFindings(taskId: string, findings: Finding[]): Promise<void>
+  listFindings(): Promise<Finding[]>
+}
+```
+
+`EvalContext = { now, room, task?, template?, reservations, config }`. 평가 단위는 객실(그 객실의 현재 작업과 예약)이다. 규칙은 `now`를 인자로 받아 시간에 의존하지 않는 순수 함수로 유지한다.
+
+## 규칙 목록 (임계값은 config.ts, 가정값)
+
+| ruleId | 조건 | 심각도 |
+|---|---|---|
+| `arrival-risk` | 다음 입실까지 60분 이하인데 작업이 제출되지 않음 | risk |
+| `too-fast` | 소요 시간이 객실 유형 기준의 0.5배 미만 | warn |
+| `too-slow` | 소요 시간이 기준의 2배 초과 | info |
+| `guide-not-sent` | 안내 발송 예정 시각이 지났는데 발송 기록 없음 | risk |
+| `late-checkout` | 체크아웃이 지연되어 다음 입실과 겹칠 위험(90분 이하) | warn |
+| `evidence-gaps` | 제출된 작업에서 항목 사진 누락, 파일 업로드(`capturedVia='file'`), 또는 3장 이상이 2분 안에 몰려 촬영됨(몰아찍기) | warn |
+
+안내 발송 예정 시각은 후기·숙소 안내에서 확인한 "체크인 당일 정오"를 목업 기본값으로 쓴다.
+규칙은 확정 판정이 아니라 매니저가 먼저 볼 후보를 고르는 신호다.
+
+## 다국어
+
+- 우선순위: 사용자가 저장한 선택 > 기기 언어(`navigator.languages`, 서버는 `Accept-Language`) > 한국어.
+- `zh-CN` 같은 값은 앞 언어 코드로 매칭하고, 기기 언어 목록은 순서대로 확인한다.
+- 저장은 쿠키(서버·클라이언트 불일치로 인한 깜빡임 방지).
+- 점검표 항목은 `labelKey`만 갖고 문구는 사전에 둔다. 항목마다 기준 사진을 함께 보여 언어 의존을 줄인다.
+- 재청소 사유는 `RedoReason` 코드로만 전달하고 청소자 화면에서 번역한다 (자유 입력은 사진과 함께 `other`일 때만).
+- 매니저 화면은 한국어 고정. 번역 문구는 AI 초안이며 원어민 검수 필요(README에 명시).
+
+## 검증 방식
+
+- 도메인 단위 테스트: `npm test` = `node --test tests/*.test.ts` (Node ≥22.18 타입 스트리핑, 설치 불필요). 규칙 6종·경계값·정렬, 언어 결정, 토큰 해석. 현재 35개 통과.
+- 타입 검사: `npm run typecheck` (`@types/node` 설치 후).
+- UI는 로컬에서 `npm install && npm run dev`로 확인 (샌드박스에서는 설치 불가).
+
+## 설계 판단 요약
+
+- 규칙을 파일 하나씩 분리한 이유: 규칙 추가가 파일 추가로 끝나고, 개별 단위 테스트가 쉽다. 단 too-fast/too-slow는 같은 비율 계산의 양 끝이라 한 파일에 둔다.
+- 몰아찍기 판정을 "항목 간 간격"이 아니라 "전체 촬영 시간 폭"으로 정한 이유: 인접 항목은 연달아 찍는 게 정상이라 간격 기준은 오탐이 많다. 청소 과정 중이 아니라 끝에 한꺼번에 찍었는지가 실제 의심 신호다.
+- Repository 인터페이스는 하나만 둔다: 과잉 추상화를 피하되 실서비스 전환 지점은 확보한다.
+- `domain`을 프레임워크와 분리한 이유: 핵심 가치(규칙)를 UI 없이 검증할 수 있다.

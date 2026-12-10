@@ -1,0 +1,60 @@
+# DATA-FLOW — 데이터 흐름
+
+상태: **도메인 구현 완료, UI 구현 전**. 화면 흐름은 설계 기준이며 구현 후 실제 흐름으로 덮어쓴다.
+
+## 공통 패턴
+
+- 저장소 접근은 `Repository` 인터페이스로만 한다. 현재 구현체는 브라우저 IndexedDB(사진은 Blob).
+- 규칙 평가는 순수 함수다. 입력(`EvalContext`)에 현재 시각을 포함해 호출하고, 결과(`Finding[]`)를 저장소에 저장한다.
+- 인가·인증은 없다(과제 범위 밖). 청소자/매니저는 화면(라우트)으로 구분한다.
+- 언어는 쿠키에 저장하고 `resolveLocale`로 결정한다.
+
+## 1. 청소자: 작업 수행
+
+```
+작업 목록 조회   Repository.listTasks({workerId}) → 내 작업(객실, 상태)
+객실 QR 스캔     카메라로 QR 읽기 → parseRoomToken(url) → {roomId, source}
+                 → task.scan = {source, startedAt}, status=in_progress
+점검표 표시      Repository.getTemplate(room.type) → 항목 + 기준 사진 (t(locale,labelKey))
+항목별 촬영      getUserMedia 촬영 → savePhoto(blob) → Evidence{itemId, photoId, capturedAt, capturedVia:'live'}
+제출             task.scan.endedAt, status=submitted → saveTask
+평가             evaluateRoom({now, room, task, template, reservations, config}) → Finding[] → saveFindings
+```
+
+## 2. 매니저: 예외 검토
+
+```
+예외 큐          listFindings() + listTasks() → 심각도순 목록 (risk > warn > info)
+상세 보기        getPhoto(photoId)로 항목별 사진 + 기준 사진 나란히, 소요 시간, QR 시각
+결정             승인 → status=approved
+                 재청소 요청 → status=redo + RedoReason 코드 → 청소자 화면에 번역된 사유 표시
+```
+
+## 3. 시간 기반 예외 (작업 제출과 무관)
+
+```
+주기적 재평가    화면 진입·새로고침 시 모든 객실에 대해 evaluateRoom 실행
+                 - arrival-risk: 입실 임박 + 미제출
+                 - guide-not-sent: 안내 예정 시각 경과 + 발송 기록 없음
+                 - late-checkout: 체크아웃 지연 + 다음 입실 근접
+```
+
+## 4. 언어 결정
+
+```
+요청/로드        saved(cookie) , deviceLangs(navigator.languages) → resolveLocale → Locale
+수동 변경        선택 → cookie 저장 → 화면 갱신
+문구 조회        t(locale, key, params) → 없으면 ko 폴백
+```
+
+## 5. 확장 지점 (구현하지 않음)
+
+- NFC: 태그에 같은 URL을 담으면 `parseRoomToken`이 `source='nfc'`로 기록. 코드 변경 없음.
+- 리뷰·채팅 연결: Reservation의 투숙 기간으로 직전 완료 작업을 찾는 귀속 규칙(VISION.md).
+- 실서비스: Repository 구현체만 API 클라이언트로 교체.
+
+## 함정
+
+- 브라우저 카메라는 HTTPS 또는 localhost에서만 동작한다.
+- IndexedDB는 같은 브라우저 안에서만 공유된다. 청소자/매니저 화면은 한 브라우저에서 번갈아 시연한다.
+- 촬영 간격·`capturedVia`는 우회 가능한 신호다. 확정 판정으로 쓰지 않는다.
