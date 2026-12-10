@@ -12,13 +12,25 @@ export function minutesBetween(a: string | Date, b: string | Date): number {
   return ms / MS_PER_MINUTE
 }
 
+/** iso에 분을 더한 시각 (ISO) */
+export function addMinutes(iso: string, minutes: number): string {
+  return new Date(toMs(iso) + minutes * MS_PER_MINUTE).toISOString()
+}
+
 export function isAfter(a: string | Date, b: string | Date): boolean {
   return new Date(a).getTime() > new Date(b).getTime()
 }
 
-/** 체크인 당일 정오(로컬 기준)를 안내 발송 예정 시각으로 계산 */
-export function noonOf(iso: string): string {
-  const d = new Date(iso)
-  d.setHours(12, 0, 0, 0)
-  return d.toISOString()
+/** 한국 표준시(UTC+9). 서머타임이 없어 고정 오프셋으로 충분하다 */
+export const KST_OFFSET_MINUTES = 9 * 60
+
+/**
+ * 체크인 당일 정오를 안내 발송 예정 시각으로 계산.
+ * 실행 환경의 시간대(서버는 보통 UTC)에 의존하지 않도록 지점 시간대 오프셋을 명시한다.
+ */
+export function noonOf(iso: string, utcOffsetMinutes: number = KST_OFFSET_MINUTES): string {
+  const offsetMs = utcOffsetMinutes * MS_PER_MINUTE
+  const wallClock = new Date(toMs(iso) + offsetMs) // 지점 시간대의 날짜를 UTC 필드로 읽기 위한 이동
+  const noon = Date.UTC(wallClock.getUTCFullYear(), wallClock.getUTCMonth(), wallClock.getUTCDate(), 12)
+  return new Date(noon - offsetMs).toISOString()
 }

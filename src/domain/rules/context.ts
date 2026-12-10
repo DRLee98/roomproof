@@ -22,6 +22,13 @@ export function nextArrival(reservations: Reservation[], now: Date): Reservation
     .sort((a, b) => a.checkIn.localeCompare(b.checkIn))[0]
 }
 
+/** 주어진 예약 바로 앞에 입실한 예약 (직전 투숙). 그보다 오래된 예약은 보지 않는다 */
+export function previousStay(reservations: Reservation[], next: Reservation): Reservation | undefined {
+  return reservations
+    .filter((r) => r.id !== next.id && isAfter(next.checkIn, r.checkIn))
+    .sort((a, b) => b.checkIn.localeCompare(a.checkIn))[0]
+}
+
 /** 작업이 매니저 검토로 넘어갔는지 (제출 또는 승인) */
 export function isSubmitted(task: CleaningTask | undefined): boolean {
   return task?.status === 'submitted' || task?.status === 'approved'

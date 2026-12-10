@@ -115,7 +115,8 @@
 
 ## 7. 진행 상황
 
-- 현재: 도메인 구현 완료 (`npm test` 35개 통과, `src` 타입 오류 없음).
+- 현재: 도메인 구현 완료, 규칙 보정 3건 반영 (`npm test` 44개 통과, 시간대 3종에서 동일).
+  - 보정: `noonOf` KST 고정, `late-checkout` 직전 투숙만 판단, `guide-not-sent` 경보 기간을 체크인 후 6시간으로 제한 (`guideAlertGraceMinutes`, 가정값).
 - 다음: i18n 사전과 `t()` → data(Repository, IndexedDB, 시드) → 청소자 화면 → 매니저 화면.
 - 알려진 이슈/주의
   - 샌드박스에서 Next.js를 실행할 수 없다. UI는 로컬 확인이 필요하며 README에 확인 방법을 적는다.

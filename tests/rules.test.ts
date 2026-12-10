@@ -53,6 +53,14 @@ describe('guide-not-sent', () => {
     const r = reservation({ checkIn: at(-2000), checkOut: at(-60), guideDueAt: at(-2100) })
     assert.equal(guideNotSent(ctx({ reservations: [r] })).length, 0)
   })
+  it('체크인 직후(유예 6시간 이내)에는 계속 위험', () => {
+    const r = reservation({ checkIn: at(-60), guideDueAt: at(-240) })
+    assert.equal(guideNotSent(ctx({ reservations: [r] })).length, 1)
+  })
+  it('체크인 후 유예 시간이 지나면 투숙 중이어도 신호 없음', () => {
+    const r = reservation({ checkIn: at(-360), checkOut: at(1440), guideDueAt: at(-540) })
+    assert.equal(guideNotSent(ctx({ reservations: [r] })).length, 0)
+  })
 })
 
 describe('late-checkout', () => {
@@ -71,6 +79,17 @@ describe('late-checkout', () => {
   })
   it('다음 예약이 없으면 신호 없음', () => {
     assert.equal(lateCheckout(ctx({ reservations: [staying] })).length, 0)
+  })
+  it('직전 투숙은 퇴실했고 더 오래된 예약만 퇴실 기록이 없으면 신호 없음', () => {
+    const old = reservation({ id: 'old', checkIn: at(-4320), checkOut: at(-2880), guideDueAt: at(-4400) })
+    const left = { ...staying, actualCheckOut: at(-40) }
+    const f = lateCheckout(ctx({ reservations: [old, left, reservation({ checkIn: at(80) })] }))
+    assert.equal(f.length, 0)
+  })
+  it('예약 순서와 무관하게 직전 투숙의 지연 시간을 보고', () => {
+    const old = reservation({ id: 'old', checkIn: at(-4320), checkOut: at(-2880), guideDueAt: at(-4400), actualCheckOut: at(-2900) })
+    const f = lateCheckout(ctx({ reservations: [reservation({ checkIn: at(80) }), staying, old] }))
+    assert.equal(f[0].params.overdueMinutes, 30)
   })
 })
 

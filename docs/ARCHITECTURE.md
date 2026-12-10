@@ -107,11 +107,11 @@ interface Repository {
 | `arrival-risk` | 다음 입실까지 60분 이하인데 작업이 제출되지 않음 | risk |
 | `too-fast` | 소요 시간이 객실 유형 기준의 0.5배 미만 | warn |
 | `too-slow` | 소요 시간이 기준의 2배 초과 | info |
-| `guide-not-sent` | 안내 발송 예정 시각이 지났는데 발송 기록 없음 | risk |
-| `late-checkout` | 체크아웃이 지연되어 다음 입실과 겹칠 위험(90분 이하) | warn |
+| `guide-not-sent` | 안내 발송 예정 시각이 지났는데 발송 기록 없음. 경보는 체크인 후 6시간까지만 유지 | risk |
+| `late-checkout` | 다음 입실 **직전 투숙**의 체크아웃이 지연되어 다음 입실과 겹칠 위험(90분 이하). 더 오래된 예약은 보지 않음 | warn |
 | `evidence-gaps` | 제출된 작업에서 항목 사진 누락, 파일 업로드(`capturedVia='file'`), 또는 3장 이상이 2분 안에 몰려 촬영됨(몰아찍기) | warn |
 
-안내 발송 예정 시각은 후기·숙소 안내에서 확인한 "체크인 당일 정오"를 목업 기본값으로 쓴다.
+안내 발송 예정 시각은 후기·숙소 안내에서 확인한 "체크인 당일 정오"를 목업 기본값으로 쓴다. `noonOf`는 실행 환경 시간대가 아니라 지점 시간대(KST, UTC+9 고정)로 계산한다. 서버가 UTC로 돌면 로컬 기준 계산은 KST 21시가 되기 때문이다.
 규칙은 확정 판정이 아니라 매니저가 먼저 볼 후보를 고르는 신호다.
 
 ## 다국어
@@ -125,7 +125,7 @@ interface Repository {
 
 ## 검증 방식
 
-- 도메인 단위 테스트: `npm test` = `node --test tests/*.test.ts` (Node ≥22.18 타입 스트리핑, 설치 불필요). 규칙 6종·경계값·정렬, 언어 결정, 토큰 해석. 현재 35개 통과.
+- 도메인 단위 테스트: `npm test` = `node --test tests/*.test.ts` (Node ≥22.18 타입 스트리핑, 설치 불필요). 규칙 6종·경계값·정렬, 언어 결정, 토큰 해석, 시간 유틸(시간대 독립). 현재 44개 통과(TZ=UTC/Asia/Seoul/America/New_York 모두).
 - 타입 검사: `npm run typecheck` (`@types/node` 설치 후).
 - UI는 로컬에서 `npm install && npm run dev`로 확인 (샌드박스에서는 설치 불가).
 
