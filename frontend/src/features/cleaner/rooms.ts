@@ -1,10 +1,10 @@
 // 청소자 화면의 데이터: 내 객실(할 일 먼저)과 다른 객실(입실 가까운 순). 다른 객실을 보여 주는 이유는
-// 내 일을 끝낸 사람이 입실이 급한 객실을 알아보고 도울 수 있게 하기 위해서다.
+// 내 일을 끝낸 사람이 입실이 급한 객실을 알아보고 매니저에게 도울 수 있다고 알리게 하기 위해서다(담당은 바꿀 수 없다).
 // React 없이 순수 함수로 두어 node:test로 정렬을 확인한다.
 
 import type { ChecklistTemplate, Locale, Reservation, RoomState, TaskStatus, Worker } from '../../api/types.ts'
 import { t } from '../../i18n/index.ts'
-import { arrivalOf, isPassed, minutesUntil, photoPairs } from '../../lib/rooms.ts'
+import { arrivalOf, isPassed, minutesUntil, notCheckedOut, photoPairs } from '../../lib/rooms.ts'
 import { formatClock } from '../../lib/time.ts'
 
 export interface CleanerRow {
@@ -15,12 +15,13 @@ export interface CleanerRow {
   passed: boolean // 기준 입실 시각이 지났음
   minutesToArrival?: number // 지났으면 0 이하라 가장 앞에 선다
   photos?: { done: number; total: number } // 이번 회차에 찍은 항목 수 / 점검 항목 수. 다시 시작하기 전 재청소 객실은 없음
+  notCheckedOut?: Reservation // 시작 전 객실인데 직전 손님 퇴실 기록이 없음 (예정 퇴실은 지남). 들어가기 전에 확인해야 한다
 }
 
 export interface CleanerBoard {
-  mine: CleanerRow[] // 손님이 이미 기다리는 할 일 → 하는 중 → 할 일(입실 가까운 순) → 끝낸 것
+  mine: CleanerRow[] // 손님이 이미 기다리는 할 일 → 하는 중 → 할 일(입실 가까운 순) → 직전 손님이 안 나간 할 일 → 끝낸 것
   others: CleanerRow[] // 입실 가까운 순, 입실 없는 객실은 뒤에 호실순
-  next?: CleanerRow // 지금 할 객실: 손님이 이미 기다리는 할 일, 없으면 하는 중인 객실, 아니면 입실이 가장 가까운 할 일
+  next?: CleanerRow // 지금 할 객실: 손님이 이미 기다리는 할 일, 없으면 하는 중인 객실, 아니면 입실이 가장 가까운 할 일. 직전 손님이 안 나간 객실은 그것밖에 없을 때만
   left: number // 아직 안 끝낸 내 객실 수
 }
 
@@ -29,13 +30,16 @@ export const TODO_STATUSES: readonly TaskStatus[] = ['in_progress', 'redo', 'ass
 
 const STAGE: Record<TaskStatus, number> = { in_progress: 0, redo: 1, assigned: 1, submitted: 2, approved: 2 }
 const WAITING = -1 // 입실 시각이 지난 할 일. 하던 객실을 끝내는 것보다 급하다
+const HELD = 1.5 // 직전 손님이 안 나간 할 일. 들어갈 수 없으니 다른 할 일 뒤, 끝낸 것 앞
 
 /**
  * 내 객실 순서. 보통은 하던 객실을 먼저 끝내게 하지만, 손님이 이미 기다리는 할 일은 그보다 앞에 둔다.
- * 그러지 않으면 여유 있는 객실을 청소하는 동안 앱이 늦은 객실을 "지금 할 객실"로 알려 주지 않는다
+ * 그러지 않으면 여유 있는 객실을 청소하는 동안 앱이 늦은 객실을 "지금 할 객실"로 알려 주지 않는다.
+ * 직전 손님이 안 나간 객실은 입실이 지났어도 뒤로 미룬다. 앱이 손님이 있는 방으로 먼저 보내면 안 된다
  */
 const rank = (r: CleanerRow) => {
   const status = r.state.task!.status
+  if (r.notCheckedOut) return HELD
   return TODO_STATUSES.includes(status) && r.passed ? WAITING : STAGE[status]
 }
 const LAST = Number.POSITIVE_INFINITY
@@ -56,6 +60,7 @@ export function cleanerBoard(input: { now: Date; rooms: RoomState[]; workers: Wo
       passed: isPassed(arrival, input.now),
       minutesToArrival: minutesUntil(arrival, input.now),
       photos: pairs && task.status !== 'redo' ? { done: pairs.filter((p) => p.evidence).length, total: pairs.length } : undefined,
+      notCheckedOut: task?.status === 'assigned' ? notCheckedOut(state, input.now) : undefined,
     }
   })
   const mine = rows.filter((r) => r.mine).sort((a, b) => rank(a) - rank(b) || byArrival(a, b))

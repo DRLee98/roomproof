@@ -34,10 +34,12 @@
 ```
 누구세요         이 기기에 저장된 작업자가 없으면 이름 고르기 (localStorage, 못 쓰면 이번 화면만)
 홈               cleanerBoard(전체 상태, 나): 지금 할 객실(입실 시각이 지난 할 일 > 하는 중 > 입실 가까운 할 일)
-                 내 객실(입실 지난 할 일 → 하는 중 → 할 일 입실순 → 끝낸 것), 다른 객실(입실 가까운 순, 담당자)
+                 내 객실(입실 지난 할 일 → 하는 중 → 할 일 입실순 → 직전 손님 퇴실 기록 없는 할 일 → 끝낸 것), 다른 객실(입실 가까운 순, 담당자)
+                 직전 손님 퇴실 기록: 받은 예약에서 화면이 계산(notCheckedOut). 시작 전 객실만, 예정 퇴실이 지났는데 기록이 없을 때
                  입실 시각은 서버가 정한 기준 예약(arrivalId). 입실 지연 객실은 제출해도 승인 전까지 그 입실을 보인다
                  다른 사람이 바꾼 객실도 실시간으로 바뀌고 잠깐 강조된다
 문 앞 QR         /scan?room=r-402&src=qr → 형식 확인(parseRoomToken) → /cleaner?room=r-402&src=qr
+                 (직전 손님 퇴실 기록이 없으면 바로 보내지 않고 "객실이 빈 걸 확인했나요?"를 먼저 묻는다)
                  → POST /api/rooms/r-402/scan {workerId, source}
                    서버: 객실의 현재 작업 찾기 → 담당자 확인(not-assigned / no-task) → startTask
                      assigned → in_progress, 점검표 고정(checklist), scan.startedAt

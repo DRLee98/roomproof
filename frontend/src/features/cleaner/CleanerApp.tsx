@@ -194,6 +194,7 @@ function Home({ L, now, board, worker }: { L: Locale; now: Date; board: LiveBoar
             <span className={s.nextMeta}>
               <span>{t(L, `status.${b.next.state.task!.status}`)}{b.next.photos && ` · ${t(L, 'worker.photoCount', b.next.photos)}`}</span>
               <span className={urgent(b.next) ? s.nextUrgent : undefined}>{checkInText(L, b.next.arrival, b.next.minutesToArrival, b.next.passed)}</span>
+              {b.next.notCheckedOut && <span className={s.nextUrgent}>{t(L, 'worker.notCheckedOut')}</span>}
             </span>
             <span className={s.chevron}><Icon name="chevron" size={22} /></span>
           </button>
@@ -211,7 +212,7 @@ function Home({ L, now, board, worker }: { L: Locale; now: Date; board: LiveBoar
           {b.mine.map((row) => (
             <Row key={row.state.room.id} row={row} flashKey={board.changedAt[row.state.room.id]}
               title={t(L, `status.${row.state.task!.status}`)}
-              detail={checkInText(L, row.arrival, row.minutesToArrival, row.passed)}
+              detail={[row.notCheckedOut && t(L, 'worker.notCheckedOut'), checkInText(L, row.arrival, row.minutesToArrival, row.passed)].filter(Boolean).join(' · ')}
               time={row.photos && `${row.photos.done}/${row.photos.total}`}
             />
           ))}
@@ -244,7 +245,7 @@ function Row({ row, title, detail, time, flashKey }: { row: CleanerRow; title: s
       <span className="rp-finding__room">{row.state.room.name}</span>
       <span className="rp-finding__text">
         <span className="rp-finding__title">{title}</span>
-        <span className={`rp-finding__detail${row.mine && urgent(row) && status !== 'submitted' && status !== 'approved' ? ` ${s.rowUrgent}` : ''}`}>{detail}</span>
+        <span className={`rp-finding__detail${row.notCheckedOut || (row.mine && urgent(row) && status !== 'submitted' && status !== 'approved') ? ` ${s.rowUrgent}` : ''}`}>{detail}</span>
       </span>
       {time && <span className={`rp-finding__time${row.passed ? ` ${s.rowUrgent}` : ''}`}>{time}</span>}
     </button>

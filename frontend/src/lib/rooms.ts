@@ -23,6 +23,19 @@ export function previousStay(reservations: readonly Reservation[], next: Reserva
   return reservations.filter((r) => r.id !== next.id && ms(r.checkIn) < ms(next.checkIn)).sort((a, b) => ms(b.checkIn) - ms(a.checkIn))[0]
 }
 
+/**
+ * 직전 손님이 아직 안 나갔을 수 있는 투숙: 예정 퇴실 시각이 지났는데 실제 퇴실 기록이 없다.
+ * 서버의 체크아웃 지연 판정과 같은 기준이지만 다음 입실까지 남은 시간은 보지 않는다. 청소자는 입실이 멀어도 문을 열기 전에 알아야 해서다.
+ * 기준 입실이 없으면 지금까지 입실한 마지막 투숙을 본다
+ */
+export function notCheckedOut(state: Pick<RoomState, 'reservations' | 'arrivalId'>, now: Date): Reservation | undefined {
+  const arrival = arrivalOf(state)
+  const previous = arrival
+    ? previousStay(state.reservations, arrival)
+    : state.reservations.filter((r) => ms(r.checkIn) <= now.getTime()).sort((a, b) => ms(b.checkIn) - ms(a.checkIn))[0]
+  return previous && !previous.actualCheckOut && ms(previous.checkOut) <= now.getTime() ? previous : undefined
+}
+
 /** 지금부터 입실까지 남은 분. 지났으면 0 이하(isPassed로 구분). 서버 판정(지난 분을 내림)과 같은 숫자가 나오게 0 쪽으로 자른다. 입실이 없으면 undefined */
 export function minutesUntil(reservation: Reservation | undefined, now: Date): number | undefined {
   return reservation && Math.trunc((ms(reservation.checkIn) - now.getTime()) / 60_000)

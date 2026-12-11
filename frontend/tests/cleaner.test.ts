@@ -101,6 +101,37 @@ describe('제출한 입실 지연 객실', () => {
   })
 })
 
+describe('직전 손님 퇴실 기록이 없는 객실', () => {
+  const stay = (id: string, checkOut: number, actualCheckOut?: number) =>
+    reservation({ id, checkIn: at(-24 * 60), checkOut: at(checkOut), ...(actualCheckOut !== undefined && { actualCheckOut: at(actualCheckOut) }) })
+  const room = (name: string, previous: ReturnType<typeof stay>, checkIn: number, status: 'assigned' | 'in_progress' = 'assigned') =>
+    roomState(name, { task: task({ id: `t-${name}`, workerId: 'w-1', status }), reservations: [previous, reservation({ id: `res-${name}`, checkIn: at(checkIn) })] })
+  const held = room('402', stay('prev-402', -160), 20)
+  const ready = room('403', stay('prev-403', -160, -170), 200)
+  const b = cleanerBoard({ now: NOW, rooms: [held, ready], workers, templates, workerId: 'w-1' })
+
+  it('예정 퇴실이 지났는데 기록이 없으면 표시하고, 입실이 더 가까워도 다른 할 일 뒤로 미룬다', () => {
+    assert.equal(b.mine.find((r) => r.state.room.name === '402')?.notCheckedOut?.id, 'prev-402')
+    assert.deepEqual(names(b.mine), ['403', '402'])
+    assert.equal(b.next?.state.room.name, '403')
+    assert.equal(b.left, 2)
+  })
+  it('다음 손님 입실 시각이 지났어도 직전 손님이 안 나갔으면 지금 할 객실로 보내지 않는다', () => {
+    const late = roomState('404', { task: task({ id: 't-404', workerId: 'w-1', status: 'assigned' }), reservations: [stay('prev-404', -160), reservation({ id: 'res-404', checkIn: at(-20) })], arrivalId: 'res-404' })
+    assert.equal(cleanerBoard({ now: NOW, rooms: [late, ready], workers, templates, workerId: 'w-1' }).next?.state.room.name, '403')
+  })
+  it('그런 객실밖에 없으면 그 객실을 지금 할 객실로 보여 준다 (표시와 함께)', () => {
+    const only = cleanerBoard({ now: NOW, rooms: [held], workers, templates, workerId: 'w-1' })
+    assert.equal(only.next?.notCheckedOut?.id, 'prev-402')
+  })
+  it('퇴실 기록이 있거나, 예정 퇴실 전이거나, 이미 시작한 객실은 표시하지 않는다', () => {
+    const early = room('405', stay('prev-405', 30), 200)
+    const working = room('406', stay('prev-406', -160), 200, 'in_progress')
+    const rows = cleanerBoard({ now: NOW, rooms: [ready, early, working], workers, templates, workerId: 'w-1' }).mine
+    assert.deepEqual(rows.map((r) => r.notCheckedOut), [undefined, undefined, undefined])
+  })
+})
+
 describe('captureVia', () => {
   const now = NOW.getTime()
   it('앨범 버튼으로 고르면 앨범', () => {

@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from 'react'
 import { api } from '../../api/client.ts'
 import type { BoardEvent, CaptureVia, ChecklistItem, Locale, RoomState, ScanSource, Worker } from '../../api/types.ts'
 import { t } from '../../i18n/index.ts'
-import { arrivalOf, isPassed, minutesUntil, photoPairs, type PhotoPair } from '../../lib/rooms.ts'
+import { arrivalOf, isPassed, minutesUntil, notCheckedOut, photoPairs, type PhotoPair } from '../../lib/rooms.ts'
 import { formatClock } from '../../lib/time.ts'
 import type { LiveBoard } from '../../live/boardState.ts'
 import { Icon } from '../../ui/Icon.tsx'
@@ -50,16 +50,21 @@ export function RoomScreen({ L, now, board, state, worker, receive, autoStart, o
   const missing = pairs.filter((p) => !p.evidence).length
   const arrival = arrivalOf(state)
   const minutesLeft = minutesUntil(arrival, now)
+  // 직전 손님 퇴실 기록이 없는 시작 전 객실: 막지는 않고(기록이 늦게 들어올 수 있어서), 시작 전에 한 번 확인한다
+  const stayingGuest = mine && task?.status === 'assigned' ? notCheckedOut(state, now) : undefined
 
   const [busy, setBusy] = useState<'start' | 'submit'>()
   const [notice, setNotice] = useState<Notice>()
   const [confirming, setConfirming] = useState(false)
+  const [confirmingStart, setConfirmingStart] = useState(false)
   const [shots, setShots] = useState<Record<string, LocalShot>>({})
   const queue = useRef<Promise<void>>(Promise.resolve())
   const urls = useRef<string[]>([])
   useEffect(() => () => urls.current.forEach((u) => URL.revokeObjectURL(u)), [])
 
-  const start = async (source: ScanSource) => {
+  const start = async (source: ScanSource, checked = false) => {
+    if (stayingGuest && !checked) return setConfirmingStart(true)
+    setConfirmingStart(false)
     setBusy('start')
     setNotice(undefined)
     try {
@@ -162,15 +167,36 @@ export function RoomScreen({ L, now, board, state, worker, receive, autoStart, o
           </span>
         </div>
       )}
+      {stayingGuest && (
+        <div className={s.bannerWarn} role="status">
+          <Icon name="door" size={18} />
+          <span className={s.bannerText}>
+            <span>{t(L, 'worker.notCheckedOut')}</span>
+            <span className={s.bannerSub}>{t(L, 'worker.notCheckedOutNote', { time: formatClock(stayingGuest.checkOut) })}</span>
+          </span>
+        </div>
+      )}
       {mine && task?.status === 'submitted' && <p className={s.bannerDone} role="status"><Icon name="check-circle" size={18} /> {t(L, 'worker.submitted')}</p>}
       {mine && task?.status === 'approved' && <p className={s.bannerDone} role="status"><Icon name="check-circle" size={18} /> {t(L, 'worker.approved')}</p>}
       {notice && <p className={notice.kind === 'error' ? s.bannerError : s.bannerDone} role="alert">{notice.text}</p>}
 
       {canStart && (
         <div className={s.section}>
-          <button type="button" className={`rp-btn rp-btn--primary ${s.bigBtn}`} disabled={busy === 'start'} onClick={() => void start('qr')}>
-            <Icon name="door" size={20} /> {busy === 'start' ? t(L, 'worker.starting') : t(L, task?.status === 'redo' ? 'worker.redoStart' : 'worker.scanToStart')}
-          </button>
+          {confirmingStart ? (
+            <>
+              <span className={s.footRow} role="alert" style={{ color: 'var(--warning-text)' }}>{t(L, 'worker.notCheckedOutConfirm')}</span>
+              <div className={s.footButtons}>
+                <button type="button" className={`rp-btn rp-btn--secondary ${s.bigBtn}`} onClick={() => setConfirmingStart(false)}>{t(L, 'common.cancel')}</button>
+                <button type="button" className={`rp-btn rp-btn--primary ${s.bigBtn}`} disabled={busy === 'start'} onClick={() => void start('qr', true)}>
+                  {busy === 'start' ? t(L, 'worker.starting') : t(L, 'worker.startAnyway')}
+                </button>
+              </div>
+            </>
+          ) : (
+            <button type="button" className={`rp-btn rp-btn--primary ${s.bigBtn}`} disabled={busy === 'start'} onClick={() => void start('qr')}>
+              <Icon name="door" size={20} /> {busy === 'start' ? t(L, 'worker.starting') : t(L, task?.status === 'redo' ? 'worker.redoStart' : 'worker.scanToStart')}
+            </button>
+          )}
           <p className={`caption ${s.muted} ${s.sectionNote}`} style={{ marginTop: 0 }}>{t(L, 'worker.scanDemo')}</p>
         </div>
       )}
