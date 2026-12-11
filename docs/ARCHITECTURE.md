@@ -24,7 +24,7 @@ roomproof/
         Model.kt         객실, 예약, 점검표, 작업, 판정 타입. enum은 code(문자열)를 가진다
         RuleConfig.kt    규칙 임계값, 객실 유형별 기준 소요 시간 (가정값)
         TaskActions.kt   상태 전이: startTask(재청소면 새 회차), addEvidence, submitTask, approveTask, requestRedo
-        rules/           Rules.kt(evaluateRoom), TimeRules.kt(입실 임박·안내 미발송·체크아웃 지연), ReviewRules.kt(증빙·소요 시간)
+        rules/           Rules.kt(evaluateRoom), TimeRules.kt(입실 지연·입실 임박·안내 미발송·체크아웃 지연), ReviewRules.kt(증빙·소요 시간)
       seed/DemoSeed.kt   데모 장면 buildSeed(now): 16객실, 작업자 3명, now 기준 상대 시각
       store/BranchStore.kt  JdbcClient로 직접 SQL. 낙관적 잠금(version), 사진 bytea
       app/               BoardReader(보드·객실 읽기 + 판정), TaskCommands(쓰기 명령, 담당자 확인), 데모 시드
@@ -113,6 +113,7 @@ Finding         { ruleId, severity: risk|warn|info, taskId?, reasonKey, params }
 
 | ruleId | 조건 | 심각도 |
 |---|---|---|
+| `arrival-overdue` | 입실 시각이 지났는데 작업이 제출되지 않음. 입실 후 6시간까지만, 투숙 기간이 끝난 예약은 보지 않음 | risk |
 | `arrival-risk` | 다음 입실까지 60분 이하인데 작업이 제출되지 않음 | risk |
 | `too-fast` | 검토 대기(제출) 작업의 소요 시간이 객실 유형 기준의 0.5배 미만 | warn |
 | `too-slow` | 검토 대기 작업의 소요 시간이 기준의 2배 초과 | info |
@@ -121,7 +122,9 @@ Finding         { ruleId, severity: risk|warn|info, taskId?, reasonKey, params }
 | `evidence-gaps` | 검토 대기 작업에서 항목 사진 누락, 앨범 사진(`capturedVia='file'`), 3장 이상이 2분 안에 몰려 촬영됨. 누락은 작업에 고정된 점검표로 판정 | warn |
 
 - 규칙은 확정 판정이 아니라 매니저가 먼저 볼 후보를 고르는 신호다.
-- 증빙·소요 시간 규칙은 매니저 결정 전(submitted)에만 낸다. 승인하거나 재청소를 보내면 거두고, 다시 제출하면 다시 판정한다. 시간 규칙 셋은 청소 상태와 무관하게 남는다.
+- `arrival-risk`는 다음 입실(입실 시각이 아직 안 지난 예약)만 보므로, 입실 시각이 지나는 순간 신호가 사라졌다. 손님이 이미 문 앞에 있을 가장 급한 경우가 목록에서 빠지던 문제라 `arrival-overdue`가 그 뒤를 잇는다. 화면은 판정이 가리키는 예약(`reservationId`: 입실 지연 → 입실 위험 → 안내 미발송)을 기준 입실로 삼아 정렬하고, 시각이 지났으면 "N분 지남"으로 보인다(`lib/rooms.ts`의 `arrivalOf`, `isPassed`). 그래서 화면 시계가 서버의 1분 판정보다 먼저 입실 시각을 넘겨도 기준 입실이 비지 않고, 안내 미발송 객실은 입실 뒤에도 그 예약을 보여 준다. 지난 입실을 계속 볼지, 언제 거둘지는 서버만 정한다.
+- 작업과 예약을 잇는 값이 없어, 객실의 현재 작업을 다음(또는 방금 지난) 입실을 위한 청소로 본다. 투숙 중에 다음 청소 작업을 미리 만드는 운영이라면 작업에 예약 id를 붙여야 한다.
+- 증빙·소요 시간 규칙은 매니저 결정 전(submitted)에만 낸다. 승인하거나 재청소를 보내면 거두고, 다시 제출하면 다시 판정한다. 안내 미발송·체크아웃 지연은 청소 상태와 무관하게 남는다.
 - 안내 발송 예정은 "체크인 당일 정오"를 목업 기본값으로 쓰고, 지점 시간대(KST)로 계산한다.
 
 ## 다국어
@@ -155,8 +158,8 @@ cd frontend && npm install && npm run dev -- --port 3217   # http://localhost:32
 
 ## 검증 방식
 
-- 백엔드: `cd backend && ./gradlew test` — 73개. 도메인 63개(규칙·경계값, 상태 전이와 재청소 회차, 데모 장면이 KST 여러 시각에서 같은지), 흐름 10개(Testcontainers PostgreSQL: 전체 상태 모양, 승인 → 웹소켓 이벤트가 응답과 같음, 재청소 검증, 청소자 흐름, 재청소 회차, 동시 수정 409, 1분 판정 갱신, 웹소켓 전체 상태, 초기화 이벤트, 404).
-- 프론트엔드: `cd frontend && npm test` — 81개(node:test, 설치 없이 타입 스트리핑). REST 요청은 15초(사진 60초) 넘으면 포기해 "보내는 중"과 사진 올리기 줄이 멈춘 채 남지 않는다(테스트로 고정). `npm run typecheck`, `npm run build`(개발 서버를 띄운 채로는 `NEXT_DIST_DIR=.next-build npx next build`).
+- 백엔드: `cd backend && ./gradlew test` — 81개. 도메인 71개(규칙·경계값, 상태 전이와 재청소 회차, 데모 장면이 KST 여러 시각에서 같은지), 흐름 10개(Testcontainers PostgreSQL: 전체 상태 모양, 승인 → 웹소켓 이벤트가 응답과 같음, 재청소 검증, 청소자 흐름, 재청소 회차, 동시 수정 409, 1분 판정 갱신, 웹소켓 전체 상태, 초기화 이벤트, 404).
+- 프론트엔드: `cd frontend && npm test` — 92개(node:test, 설치 없이 타입 스트리핑). REST 요청은 15초(사진 60초) 넘으면 포기해 "보내는 중"과 사진 올리기 줄이 멈춘 채 남지 않는다(테스트로 고정). `npm run typecheck`, `npm run build`(개발 서버를 띄운 채로는 `NEXT_DIST_DIR=.next-build npx next build`).
 - 브라우저(2026-12-11): 매니저·청소자를 다른 탭에 띄워 확인.
   - 청소자 시작·제출이 매니저 목록에 약 130–140ms 뒤 반영되고 바뀐 줄이 잠깐 강조됨.
   - 매니저 재청소(머리카락) → 베트남어 청소자 화면에 "Lý do: Còn tóc", 지난 사진은 "Ảnh lần trước". 다시 시작하면 빈 칸 4개.
