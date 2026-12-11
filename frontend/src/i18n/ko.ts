@@ -38,6 +38,7 @@ export const ko = {
 
   // 규칙 결과 (Finding.reasonKey, params는 규칙이 채운다)
   'finding.arrivalOverdue': '입실 시각 {minutes:duration} 지남, 아직 청소 제출 없음',
+  'finding.arrivalOverdueReview': '입실 시각 {minutes:duration} 지남, 사진 검토 전',
   'finding.arrivalRisk': '입실까지 {minutes:duration}, 아직 청소 제출 없음',
   'finding.guideNotSent': '출입 안내가 {overdueMinutes:duration} 늦어짐',
   'finding.lateCheckout': '퇴실 {overdueMinutes:duration} 지연, 다음 입실까지 {minutesUntilNext:duration}',
@@ -70,6 +71,7 @@ export const ko = {
   'redo.trash_left': '쓰레기 남음',
   'redo.amenity_missing': '수건 · 어메니티 부족',
   'redo.dust': '먼지',
+  'redo.photo_retake': '사진 빠짐 · 다시 찍기',
   'redo.other': '기타',
 
   // 청소자 화면
@@ -87,6 +89,7 @@ export const ko = {
   'worker.reference': '기준 사진',
   'worker.takePhoto': '찍기',
   'worker.retake': '다시 찍기',
+  'worker.resend': '다시 보내기',
   'worker.photosLeft': '남은 사진: {count}장',
   'worker.submit': '점검 결과 보내기',
   'worker.submitted': '보냈어요. 매니저가 사진을 확인해요',
@@ -134,7 +137,7 @@ export const ko = {
   'manager.requestRedo': '다시 해 달라고 하기',
   'manager.pickReason': '다시 요청하려면 이유를 하나 골라 주세요',
   'manager.approved': '승인했어요. 이 객실은 목록에서 빠져요',
-  'manager.redoSent': '{room}에 보냈어요. 작업자 화면에는 그 사람 언어로 이유가 보여요',
+  'manager.redoSent': '{room}에 보냈어요. 이유는 작업자 언어로 보이고, 메모는 쓴 그대로 보여요',
 
   // 매니저 화면: 묶음, 상세, 결정
   'manager.sectionAttention': '지금 손댈 객실',
@@ -181,6 +184,8 @@ export const ko = {
   'common.requestFailed': '보내지 못했어요. 연결을 확인하고 다시 눌러 주세요',
   'common.sending': '보내는 중',
   'action.arrival-overdue': '손님이 이미 도착했을 수 있어요. 먼저 손님에게 연락해 상황을 알리고, 청소를 서두르거나 다른 객실을 알아보세요',
+  // 판정 이유별 할 일. 있으면 규칙의 할 일 대신 쓴다(actionKey)
+  'action.finding.arrivalOverdueReview': '손님이 이미 들어갔을 수 있어요. 사진을 먼저 보고 바로 승인하거나 다시 요청하세요',
   'action.arrival-risk': '담당자에게 남은 항목을 묻거나, 손이 빈 작업자를 붙이세요',
   'action.guide-not-sent': '손님에게 출입 안내를 직접 보내세요. 메시지 연동은 이 데모의 범위 밖이에요',
   'action.late-checkout': '투숙객이 나갔는지 확인하고, 청소 담당과 다음 손님 입실 시각을 조율하세요',

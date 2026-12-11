@@ -49,7 +49,11 @@ data class ReservationDto(
 
 data class FindingDto(val ruleId: String, val severity: String, val taskId: String?, val reasonKey: String, val params: Map<String, Any>)
 
-data class RoomStateDto(val room: RoomDto, val task: TaskDto?, val reservations: List<ReservationDto>, val findings: List<FindingDto>)
+/**
+ * arrivalId: 기준 예약 id. 이 청소가 맞춰야 할 입실이다. 입실 시각이 지났어도 승인 전이면 그 예약을 가리킨다.
+ * 화면은 판정이나 화면 시계로 다시 고르지 않고 이 값만 쓴다. 입실이 없으면 빠진다
+ */
+data class RoomStateDto(val room: RoomDto, val task: TaskDto?, val reservations: List<ReservationDto>, val findings: List<FindingDto>, val arrivalId: String?)
 
 data class WorkerDto(val id: String, val name: String)
 
@@ -107,6 +111,7 @@ private fun RoomSnapshot.toDto(urls: PhotoUrls) = RoomStateDto(
     task = task?.toDto(urls),
     reservations = reservations.map { it.toDto() },
     findings = findings.map { it.toDto() },
+    arrivalId = arrival?.id,
 )
 
 fun RoomData.toDto(): RoomStateDto = snapshot.toDto(PhotoUrls(photoUrls))

@@ -9,6 +9,7 @@ package com.roomproof.realtime
 import com.roomproof.api.BoardDto
 import com.roomproof.api.BoardEventDto
 import com.roomproof.api.FindingDto
+import com.roomproof.api.RoomStateDto
 import com.roomproof.api.roomDtos
 import com.roomproof.api.toDto
 import com.roomproof.app.BoardReader
@@ -32,14 +33,16 @@ class BoardPublisher(private val reader: BoardReader, private val messaging: Sim
     /** 서버를 다시 켜도 번호가 줄지 않게 시각에서 시작한다 */
     private var seq = System.currentTimeMillis()
 
-    /** 객실마다 마지막으로 알린 판정. 시간이 흘러 판정이 바뀐 객실만 골라 알리는 데 쓴다 */
-    private val lastSent = HashMap<String, List<FindingDto>>()
+    /** 객실마다 마지막으로 알린, 시간이 흐르면 바뀌는 값(판정, 기준 예약). 그것이 바뀐 객실만 골라 알리는 데 쓴다 */
+    private val lastSent = HashMap<String, Pair<List<FindingDto>, String?>>()
+
+    private fun RoomStateDto.timed() = findings to arrivalId
 
     fun snapshot(branchId: String): BoardDto = lock.withLock { reader.board(branchId).toDto(seq) }
 
     fun publishRoom(ref: RoomRef): BoardEventDto = lock.withLock {
         val state = reader.room(ref.roomId).toDto()
-        lastSent[state.room.id] = state.findings
+        lastSent[state.room.id] = state.timed()
         send(ref.branchId, BoardEventDto("room", ++seq, state))
     }
 
@@ -48,11 +51,14 @@ class BoardPublisher(private val reader: BoardReader, private val messaging: Sim
         send(branchId, BoardEventDto("reset", ++seq))
     }
 
-    /** 지금 시각으로 다시 판정해, 마지막으로 알린 것과 달라진 객실만 보낸다. 보낸 객실 수를 돌려준다 */
+    /**
+     * 지금 시각으로 다시 판정해, 마지막으로 알린 것과 판정이나 기준 예약이 달라진 객실만 보낸다. 보낸 객실 수를 돌려준다.
+     * 기준 예약도 본다: 승인된 객실은 입실 시각이 지나면 판정 변화 없이 다음 입실로 넘어간다
+     */
     fun refreshFindings(branchId: String): Int = lock.withLock {
-        val changed = reader.board(branchId).roomDtos().filter { lastSent[it.room.id] != it.findings }
+        val changed = reader.board(branchId).roomDtos().filter { lastSent[it.room.id] != it.timed() }
         changed.forEach {
-            lastSent[it.room.id] = it.findings
+            lastSent[it.room.id] = it.timed()
             send(branchId, BoardEventDto("room", ++seq, it))
         }
         changed.size

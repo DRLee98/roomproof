@@ -9,6 +9,7 @@ import com.roomproof.domain.RuleConfig
 import com.roomproof.domain.Worker
 import com.roomproof.domain.currentTask
 import com.roomproof.domain.rules.EvalContext
+import com.roomproof.domain.rules.arrivalFor
 import com.roomproof.domain.rules.evaluateRoom
 import com.roomproof.store.BranchStore
 import com.roomproof.store.StoredTask
@@ -36,6 +37,7 @@ data class RoomSnapshot(
     val task: StoredTask?, // 현재 작업
     val reservations: List<Reservation>,
     val findings: List<Finding>,
+    val arrival: Reservation?, // 기준 예약: 이 청소가 맞춰야 할 입실 (arrivalFor)
 )
 
 data class RoomData(val now: Instant, val snapshot: RoomSnapshot, val templates: List<ChecklistTemplate>, val photoUrls: Map<String, String>)
@@ -78,8 +80,8 @@ class BoardReader(private val store: BranchStore, private val clock: Clock, priv
     private fun snapshot(room: Room, tasks: List<StoredTask>, reservations: List<Reservation>, templates: List<ChecklistTemplate>, now: Instant): RoomSnapshot {
         val current = currentTask(tasks.map { it.task })?.let { task -> tasks.first { it.task.id == task.id } }
         val template = templates.firstOrNull { it.roomType == room.type }
-        val findings = evaluateRoom(EvalContext(now, room, current?.task, template, reservations, config))
-        return RoomSnapshot(room, current, reservations, findings)
+        val ctx = EvalContext(now, room, current?.task, template, reservations, config)
+        return RoomSnapshot(room, current, reservations, evaluateRoom(ctx), arrivalFor(ctx))
     }
 
     private fun photoUrls(rooms: List<RoomSnapshot>, templates: List<ChecklistTemplate>): Map<String, String> {

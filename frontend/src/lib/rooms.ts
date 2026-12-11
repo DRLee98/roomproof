@@ -4,19 +4,13 @@ import type { ChecklistItem, ChecklistTemplate, CleaningTask, Evidence, Reservat
 
 const ms = (iso: string) => Date.parse(iso)
 
-/** now 이후 가장 먼저 입실하는 예약 */
-export function nextArrival(reservations: readonly Reservation[], now: Date): Reservation | undefined {
-  return reservations.filter((r) => ms(r.checkIn) > now.getTime()).sort((a, b) => ms(a.checkIn) - ms(b.checkIn))[0]
-}
-
 /**
- * 화면이 기준으로 삼는 입실. 판정이 가리키는 예약(입실 지연 → 입실 위험 → 안내 미발송 순, 판정은 심각도순)이 있으면 그것,
- * 없으면 지금 이후 첫 입실. 입실 시각이 지난 예약을 계속 볼지, 언제 거둘지는 서버가 정한다.
- * 판정을 따르면 화면 시계가 서버의 1분 판정보다 먼저 입실 시각을 넘겨도 기준 입실이 비지 않는다.
+ * 화면이 기준으로 삼는 입실: 서버가 정한 기준 예약(arrivalId). 입실 시각이 지난 예약을 계속 볼지, 언제 거둘지는 서버가 정한다.
+ * 화면에서 판정이나 시계로 다시 고르지 않는다. 그러면 판정이 거둬지는 순간(예: 입실 지연 객실을 제출) 지난 입실을 잃는다.
+ * 화면 시계가 서버의 1분 갱신보다 먼저 입실 시각을 넘기면, 다음 갱신까지 그 예약을 "N분 지남"으로 보여 준다.
  */
-export function arrivalOf(state: Pick<RoomState, 'reservations' | 'findings'>, now: Date): Reservation | undefined {
-  const named = state.findings.map((f) => f.params.reservationId).find((id) => id !== undefined)
-  return state.reservations.find((r) => r.id === named) ?? nextArrival(state.reservations, now)
+export function arrivalOf(state: Pick<RoomState, 'reservations' | 'arrivalId'>): Reservation | undefined {
+  return state.arrivalId === undefined ? undefined : state.reservations.find((r) => r.id === state.arrivalId)
 }
 
 /** 입실 시각이 지났는지. 남은 분을 0 쪽으로 자르면 첫 1분은 0이라 부호로는 알 수 없다 */

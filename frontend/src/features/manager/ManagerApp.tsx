@@ -10,7 +10,7 @@ import { formatClock } from '../../lib/time.ts'
 import { serverNow, type LiveBoard } from '../../live/boardState.ts'
 import { useLiveBoard, type Connection } from '../../live/useLiveBoard.ts'
 import { Icon } from '../../ui/Icon.tsx'
-import { buildBoard, photoPairs, summarizeTask, type BoardRow } from './board.ts'
+import { actionKey, buildBoard, photoPairs, summarizeTask, type BoardRow } from './board.ts'
 import s from './manager.module.css'
 import { Photo } from '../../ui/Photo.tsx'
 import { BoardSkeleton, DurationBar, ListRow } from './parts.tsx'
@@ -325,7 +325,7 @@ function Detail({ row, now, live, receive }: { row: BoardRow; now: Date; live: L
                     <span className="visually-hidden">{t(L, `severity.${f.severity}`)} · </span>
                     {t(L, `rule.${f.ruleId}`)} · <span style={{ fontWeight: 400 }}>{t(L, f.reasonKey, f.params)}</span>
                   </span>
-                  <span className={`body-md ${s.action}`}>{t(L, 'manager.whatToDo')}: {t(L, `action.${f.ruleId}`)}</span>
+                  <span className={`body-md ${s.action}`}>{t(L, 'manager.whatToDo')}: {t(L, actionKey(f))}</span>
                 </span>
               </li>
             ))}

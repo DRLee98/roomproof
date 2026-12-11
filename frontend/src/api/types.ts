@@ -26,6 +26,7 @@ export const REDO_REASONS = [
   'trash_left',
   'amenity_missing',
   'dust',
+  'photo_retake',
   'other',
 ] as const
 export type RedoReason = (typeof REDO_REASONS)[number]
@@ -122,6 +123,11 @@ export interface RoomState {
   task?: CleaningTask
   reservations: Reservation[]
   findings: Finding[] // 심각도순
+  /**
+   * 기준 예약 id: 이 객실이 맞춰야 할 입실. 입실 시각이 지났어도 입실 준비(청소 승인, 출입 안내)가 끝나기 전이면
+   * 그 예약을 가리킨다. 서버가 정하고 화면은 다시 고르지 않는다. 입실이 없으면 빠진다
+   */
+  arrivalId?: string
 }
 
 export interface BoardSnapshot {

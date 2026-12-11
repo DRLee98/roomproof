@@ -11,16 +11,16 @@ export interface CleanerRow {
   state: RoomState
   worker?: Worker // 담당자
   mine: boolean
-  arrival?: Reservation // 기준 입실 (입실 지연이면 이미 지난 입실)
+  arrival?: Reservation // 기준 입실: 서버가 정한 기준 예약 (입실 준비 전이면 이미 지난 입실)
   passed: boolean // 기준 입실 시각이 지났음
   minutesToArrival?: number // 지났으면 0 이하라 가장 앞에 선다
   photos?: { done: number; total: number } // 이번 회차에 찍은 항목 수 / 점검 항목 수. 다시 시작하기 전 재청소 객실은 없음
 }
 
 export interface CleanerBoard {
-  mine: CleanerRow[] // 하는 중 → 할 일(입실 가까운 순) → 끝낸 것
+  mine: CleanerRow[] // 손님이 이미 기다리는 할 일 → 하는 중 → 할 일(입실 가까운 순) → 끝낸 것
   others: CleanerRow[] // 입실 가까운 순, 입실 없는 객실은 뒤에 호실순
-  next?: CleanerRow // 지금 할 객실: 하는 중이면 그것, 아니면 입실이 가장 가까운 할 일
+  next?: CleanerRow // 지금 할 객실: 손님이 이미 기다리는 할 일, 없으면 하는 중인 객실, 아니면 입실이 가장 가까운 할 일
   left: number // 아직 안 끝낸 내 객실 수
 }
 
@@ -28,6 +28,16 @@ export interface CleanerBoard {
 export const TODO_STATUSES: readonly TaskStatus[] = ['in_progress', 'redo', 'assigned']
 
 const STAGE: Record<TaskStatus, number> = { in_progress: 0, redo: 1, assigned: 1, submitted: 2, approved: 2 }
+const WAITING = -1 // 입실 시각이 지난 할 일. 하던 객실을 끝내는 것보다 급하다
+
+/**
+ * 내 객실 순서. 보통은 하던 객실을 먼저 끝내게 하지만, 손님이 이미 기다리는 할 일은 그보다 앞에 둔다.
+ * 그러지 않으면 여유 있는 객실을 청소하는 동안 앱이 늦은 객실을 "지금 할 객실"로 알려 주지 않는다
+ */
+const rank = (r: CleanerRow) => {
+  const status = r.state.task!.status
+  return TODO_STATUSES.includes(status) && r.passed ? WAITING : STAGE[status]
+}
 const LAST = Number.POSITIVE_INFINITY
 
 const byName = (a: CleanerRow, b: CleanerRow) => a.state.room.name.localeCompare(b.state.room.name, 'ko', { numeric: true })
@@ -36,7 +46,7 @@ const byArrival = (a: CleanerRow, b: CleanerRow) => (a.minutesToArrival ?? LAST)
 export function cleanerBoard(input: { now: Date; rooms: RoomState[]; workers: Worker[]; templates: ChecklistTemplate[]; workerId: string }): CleanerBoard {
   const rows = input.rooms.map((state): CleanerRow => {
     const { task, room } = state
-    const arrival = arrivalOf(state, input.now)
+    const arrival = arrivalOf(state)
     const pairs = task && photoPairs(task, input.templates.find((t) => t.roomType === room.type))
     return {
       state,
@@ -48,7 +58,7 @@ export function cleanerBoard(input: { now: Date; rooms: RoomState[]; workers: Wo
       photos: pairs && task.status !== 'redo' ? { done: pairs.filter((p) => p.evidence).length, total: pairs.length } : undefined,
     }
   })
-  const mine = rows.filter((r) => r.mine).sort((a, b) => STAGE[a.state.task!.status] - STAGE[b.state.task!.status] || byArrival(a, b))
+  const mine = rows.filter((r) => r.mine).sort((a, b) => rank(a) - rank(b) || byArrival(a, b))
   const others = rows.filter((r) => !r.mine).sort(byArrival)
   const todo = mine.filter((r) => TODO_STATUSES.includes(r.state.task!.status))
   return { mine, others, next: todo[0], left: todo.length }

@@ -5,6 +5,7 @@ import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import { describe, it } from 'node:test'
 import { REDO_REASONS, ROOM_TYPES, RULE_IDS, SEVERITIES, TASK_STATUSES, type Finding } from '../src/api/types.ts'
+import { actionKey } from '../src/features/manager/board.ts'
 import { SUPPORTED_LOCALES } from '../src/lib/locale.ts'
 import { en } from '../src/i18n/en.ts'
 import { createT, formatDuration, hasMessage, t } from '../src/i18n/index.ts'
@@ -141,6 +142,7 @@ describe('규칙 결과 번역 (서버 판정 → t)', () => {
   /** 규칙 7종이 내는 판정. 파라미터 이름은 backend domain/rules의 mapOf(...)와 같다 */
   const findings: Finding[] = [
     { ruleId: 'arrival-overdue', severity: 'risk', reasonKey: 'finding.arrivalOverdue', params: { reservationId: 'res-1', minutes: 20 } },
+    { ruleId: 'arrival-overdue', severity: 'risk', reasonKey: 'finding.arrivalOverdueReview', params: { reservationId: 'res-1', minutes: 20 } },
     { ruleId: 'arrival-risk', severity: 'risk', reasonKey: 'finding.arrivalRisk', params: { reservationId: 'res-1', minutes: 45 } },
     { ruleId: 'guide-not-sent', severity: 'risk', reasonKey: 'finding.guideNotSent', params: { reservationId: 'res-1', overdueMinutes: 20 } },
     { ruleId: 'late-checkout', severity: 'warn', reasonKey: 'finding.lateCheckout', params: { overdueMinutes: 160, minutesUntilNext: 45 } },
@@ -160,7 +162,8 @@ describe('규칙 결과 번역 (서버 판정 → t)', () => {
       for (const f of findings) {
         const title = t(locale, `rule.${f.ruleId}`)
         const body = t(locale, f.reasonKey, f.params)
-        for (const text of [title, body]) assert.doesNotMatch(text, /[{}]|^(rule|finding)\./, `${locale} ${f.reasonKey}: ${text}`)
+        const action = t(locale, actionKey(f))
+        for (const text of [title, body, action]) assert.doesNotMatch(text, /[{}]|^(rule|finding|action)\./, `${locale} ${f.reasonKey}: ${text}`)
       }
     }
   })

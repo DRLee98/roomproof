@@ -7,10 +7,12 @@ import com.roomproof.domain.rules.DurationOutlier
 import com.roomproof.domain.rules.EvidenceGaps
 import com.roomproof.domain.rules.GuideNotSent
 import com.roomproof.domain.rules.LateCheckout
+import com.roomproof.domain.rules.arrivalFor
 import com.roomproof.domain.rules.evaluateRoom
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class RulesTest {
@@ -36,10 +38,16 @@ class RulesTest {
         }
 
         @Test
-        fun `제출이나 승인된 객실은 입실 시각이 지나도 신호 없음`() {
-            val r = listOf(reservation(checkIn = at(-20)))
-            assertEquals(0, ArrivalOverdue.evaluate(ctx(task(), r)).size)
-            assertEquals(0, ArrivalOverdue.evaluate(ctx(task(TaskStatus.APPROVED), r)).size)
+        fun `제출됐어도 승인 전이면 검토 전 단계로 남는다 (손님이 기다리는 방이 목록에서 사라지지 않음)`() {
+            val f = ArrivalOverdue.evaluate(ctx(task(TaskStatus.SUBMITTED), listOf(reservation(checkIn = at(-20)))))
+            assertEquals(Severity.RISK, f.single().severity)
+            assertEquals("finding.arrivalOverdueReview", f.single().reasonKey)
+            assertEquals(mapOf("reservationId" to "res-1", "minutes" to 20), f.single().params)
+        }
+
+        @Test
+        fun `승인된 객실은 입실 시각이 지나도 신호 없음`() {
+            assertEquals(0, ArrivalOverdue.evaluate(ctx(task(TaskStatus.APPROVED), listOf(reservation(checkIn = at(-20))))).size)
         }
 
         @Test
@@ -72,6 +80,57 @@ class RulesTest {
             val f = ArrivalOverdue.evaluate(ctx(task(TaskStatus.ASSIGNED), listOf(recent, older)))
             assertEquals("res-recent", f.single().params["reservationId"])
             assertEquals(15, f.single().params["minutes"])
+        }
+    }
+
+    @Nested
+    inner class `기준 예약` {
+        private val passed = reservation(id = "res-passed", checkIn = at(-20), guideDueAt = at(-140), guideSentAt = at(-140))
+        private val upcoming = reservation(id = "res-next", checkIn = at(240), checkOut = at(1440))
+
+        @Test
+        fun `승인 전이면 입실 시각이 지난 예약을 가리킨다 (시작 전, 청소 중, 재청소, 제출)`() {
+            for (status in listOf(TaskStatus.ASSIGNED, TaskStatus.IN_PROGRESS, TaskStatus.REDO, TaskStatus.SUBMITTED)) {
+                assertEquals("res-passed", arrivalFor(ctx(task(status), listOf(upcoming, passed)))?.id, status.code)
+            }
+        }
+
+        @Test
+        fun `작업이 없어도 지난 입실을 가리킨다 (입실 지연과 같은 대상)`() {
+            assertEquals("res-passed", arrivalFor(ctx(null, listOf(passed)))?.id)
+        }
+
+        @Test
+        fun `승인됐고 안내도 보냈으면 다음 입실로 넘어가고, 다음 입실이 없으면 없다`() {
+            assertEquals("res-next", arrivalFor(ctx(task(TaskStatus.APPROVED), listOf(passed, upcoming)))?.id)
+            assertNull(arrivalFor(ctx(task(TaskStatus.APPROVED), listOf(passed))))
+        }
+
+        @Test
+        fun `승인됐어도 안내를 안 보냈으면 지난 입실을 가리킨다 (안내 미발송이 그 예약을 말함), 입실 지연은 아님`() {
+            val noGuide = passed.copy(guideSentAt = null)
+            val c = ctx(task(TaskStatus.APPROVED), listOf(noGuide, upcoming))
+            assertEquals("res-passed", arrivalFor(c)?.id)
+            assertEquals(0, ArrivalOverdue.evaluate(c).size)
+        }
+
+        @Test
+        fun `지난 입실이 없으면 다음 입실`() {
+            assertEquals("res-next", arrivalFor(ctx(task(TaskStatus.ASSIGNED), listOf(upcoming)))?.id)
+        }
+
+        @Test
+        fun `입실 지연 기간(6시간)이 지나면 지난 입실을 놓고 다음 입실로`() {
+            val long = reservation(id = "res-long", checkIn = at(-360), checkOut = at(600))
+            assertEquals("res-next", arrivalFor(ctx(task(TaskStatus.SUBMITTED), listOf(long, upcoming)))?.id)
+        }
+
+        @Test
+        fun `입실 지연 판정이 있으면 늘 기준 예약과 같은 예약을 가리킨다`() {
+            for (status in listOf(TaskStatus.ASSIGNED, TaskStatus.SUBMITTED)) {
+                val c = ctx(task(status), listOf(upcoming, passed))
+                assertEquals(arrivalFor(c)?.id, ArrivalOverdue.evaluate(c).single().params["reservationId"])
+            }
         }
     }
 

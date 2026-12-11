@@ -30,9 +30,15 @@ export function finding(over: Partial<Finding> = {}): Finding {
   return { ruleId: 'arrival-risk', severity: 'risk', reasonKey: 'finding.arrivalRisk', params: { minutes: 45 }, ...over }
 }
 
+/**
+ * 객실 상태. arrivalId(기준 예약)를 주지 않으면 서버의 흔한 경우를 흉내 내 NOW 이후 첫 입실을 넣는다.
+ * 입실 시각이 지난 예약을 기준으로 삼는 경우는 테스트가 arrivalId를 직접 준다(서버가 정하는 값이라서)
+ */
 export function roomState(name: string, over: Partial<Omit<RoomState, 'room'>> & { type?: RoomType } = {}): RoomState {
   const { type = 'studio', ...rest } = over
-  return { room: { id: `r-${name}`, name, type }, reservations: [], findings: [], ...rest }
+  const upcoming = (rest.reservations ?? []).filter((r) => Date.parse(r.checkIn) > NOW.getTime()).sort((a, b) => Date.parse(a.checkIn) - Date.parse(b.checkIn))[0]
+  const arrivalId = 'arrivalId' in rest ? rest.arrivalId : upcoming?.id
+  return { room: { id: `r-${name}`, name, type }, reservations: [], findings: [], ...rest, ...(arrivalId !== undefined && { arrivalId }) }
 }
 
 export function snapshot(rooms: RoomState[], seq = 100): BoardSnapshot {

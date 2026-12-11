@@ -37,6 +37,7 @@ enum class RedoReason(override val code: String) : Coded {
     TRASH_LEFT("trash_left"),
     AMENITY_MISSING("amenity_missing"),
     DUST("dust"),
+    PHOTO_RETAKE("photo_retake"), // 사진이 빠졌거나 알아볼 수 없음. 가장 흔한 재요청이라 메모 없이 고르게 한다
     OTHER("other"),
 }
 

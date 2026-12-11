@@ -48,7 +48,7 @@ export function RoomScreen({ L, now, board, state, worker, receive, autoStart, o
   // 재청소 요청을 받고 다시 시작하기 전에는 지금 사진이 곧 반려된 지난 사진이다
   const pairs = task ? photoPairs(task, template).map((p) => (task.status === 'redo' ? { item: p.item, previous: p.evidence ?? p.previous } : p)) : []
   const missing = pairs.filter((p) => !p.evidence).length
-  const arrival = arrivalOf(state, now)
+  const arrival = arrivalOf(state)
   const minutesLeft = minutesUntil(arrival, now)
 
   const [busy, setBusy] = useState<'start' | 'submit'>()
@@ -129,6 +129,9 @@ export function RoomScreen({ L, now, board, state, worker, receive, autoStart, o
   }
   const uploading = pairs.some((p) => shotOf(p.item.id)?.status === 'uploading')
   const canStart = mine && (task?.status === 'assigned' || task?.status === 'redo')
+  // 재청소 회차: 요청을 받은 뒤(redo)부터 다시 시작해 청소하는 동안(in_progress)까지 이유를 계속 보여 준다.
+  // 문 앞 QR로 들어가면 바로 시작되므로, 시작 전에만 보이면 이유를 한 번도 못 보고 청소하게 된다
+  const redo = task?.redo && (task.status === 'redo' || task.status === 'in_progress') ? task.redo : undefined
   const elapsed = task?.scan && Math.max(0, Math.floor((now.getTime() - Date.parse(task.scan.startedAt)) / 60_000))
 
   return (
@@ -149,13 +152,13 @@ export function RoomScreen({ L, now, board, state, worker, receive, autoStart, o
       {!task && <p className={s.bannerInfo}>{t(L, 'worker.noTask')}</p>}
       {task && !mine && <p className={s.bannerInfo}>{t(L, 'worker.notMine', { name: owner?.name ?? '-' })}</p>}
 
-      {task?.status === 'redo' && task.redo && (
+      {redo && (
         <div className={s.bannerWarn} role="status">
           <Icon name="redo" size={18} />
           <span className={s.bannerText}>
             <span>{t(L, 'worker.redoTitle')}</span>
-            <span className={s.bannerSub}>{t(L, 'worker.redoReason', { reason: t(L, `redo.${task.redo.reason}`) })}</span>
-            {task.redo.note && <span className={s.bannerSub}>{t(L, 'worker.redoNote', { note: task.redo.note })}</span>}
+            <span className={s.bannerSub}>{t(L, 'worker.redoReason', { reason: t(L, `redo.${redo.reason}`) })}</span>
+            {redo.note && <span className={s.bannerSub}>{t(L, 'worker.redoNote', { note: redo.note })}</span>}
           </span>
         </div>
       )}
@@ -280,7 +283,7 @@ function Shot({ L, label, evidence, previous, shot, onRetry }: { L: Locale; labe
         {shot.status === 'failed' && (
           <span className={s.overlay}>
             {t(L, 'worker.uploadFailed')}
-            <button type="button" className={s.overlayBtn} onClick={onRetry}><Icon name="redo" size={14} /> {t(L, 'worker.retake')}</button>
+            <button type="button" className={s.overlayBtn} onClick={onRetry}><Icon name="redo" size={14} /> {t(L, 'worker.resend')}</button>
           </span>
         )}
         {shot.via === 'file' && <span className="rp-ph__tag rp-ph__tag--right"><Icon name="image" size={14} /> {t(L, 'worker.fromAlbum')}</span>}

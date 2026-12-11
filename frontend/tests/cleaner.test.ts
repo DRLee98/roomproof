@@ -50,19 +50,30 @@ describe('cleanerBoard', () => {
   })
 })
 
-describe('입실 지연 (서버 판정을 따른다)', () => {
+describe('입실 지연 (서버가 정한 기준 예약을 따른다)', () => {
   const overdue = (id: string) => finding({ ruleId: 'arrival-overdue', reasonKey: 'finding.arrivalOverdue', params: { reservationId: id, minutes: 20 } })
   const lateRooms = [
     roomState('501', { task: task({ id: 't-501', workerId: 'w-1', status: 'assigned' }), reservations: [reservation({ checkIn: at(60) })] }),
-    roomState('502', { task: task({ id: 't-502', workerId: 'w-1', status: 'assigned' }), reservations: [reservation({ id: 'res-502', checkIn: at(-20) })], findings: [overdue('res-502')] }),
+    roomState('502', { task: task({ id: 't-502', workerId: 'w-1', status: 'assigned' }), reservations: [reservation({ id: 'res-502', checkIn: at(-20) })], findings: [overdue('res-502')], arrivalId: 'res-502' }),
     roomState('503', { task: task({ id: 't-503', workerId: 'w-2', status: 'in_progress' }), reservations: [reservation({ checkIn: at(30) })] }),
-    roomState('504', { task: task({ id: 't-504', workerId: 'w-2', status: 'assigned' }), reservations: [reservation({ id: 'res-504', checkIn: at(-20) })], findings: [overdue('res-504')] }),
+    roomState('504', { task: task({ id: 't-504', workerId: 'w-2', status: 'assigned' }), reservations: [reservation({ id: 'res-504', checkIn: at(-20) })], findings: [overdue('res-504')], arrivalId: 'res-504' }),
   ]
   const late = cleanerBoard({ now: NOW, rooms: lateRooms, workers, templates, workerId: 'w-1' })
 
   it('내 할 일 중 입실 시각이 지난 객실이 지금 할 객실이 된다', () => {
     assert.equal(late.next?.state.room.name, '502')
     assert.equal(late.next?.minutesToArrival, -20)
+  })
+  it('하던 객실이 있어도 손님이 이미 기다리는 할 일이 지금 할 객실이 된다', () => {
+    const working = roomState('301', { task: task({ id: 't-301', workerId: 'w-1', status: 'in_progress' }), reservations: [reservation({ checkIn: at(109) })] })
+    const b = cleanerBoard({ now: NOW, rooms: [working, ...lateRooms], workers, templates, workerId: 'w-1' })
+    assert.equal(b.next?.state.room.name, '502')
+    assert.deepEqual(names(b.mine), ['502', '301', '501'])
+  })
+  it('입실이 임박했을 뿐 아직 안 지났으면 하던 객실을 먼저 끝낸다', () => {
+    const working = roomState('301', { task: task({ id: 't-301', workerId: 'w-1', status: 'in_progress' }), reservations: [reservation({ checkIn: at(109) })] })
+    const soon = roomState('402', { task: task({ id: 't-402', workerId: 'w-1', status: 'assigned' }), reservations: [reservation({ checkIn: at(20) })] })
+    assert.equal(cleanerBoard({ now: NOW, rooms: [working, soon], workers, templates, workerId: 'w-1' }).next?.state.room.name, '301')
   })
   it('다른 객실에서도 입실 시각이 지난 객실이 가장 앞에 선다 (도울 사람이 알아보게)', () => {
     assert.deepEqual(names(late.others), ['504', '503'])
@@ -75,9 +86,18 @@ describe('입실 지연 (서버 판정을 따른다)', () => {
     assert.equal(checkInText('ko', undefined, undefined, false), '오늘 입실 없음')
   })
   it('입실 직후 첫 1분(남은 분 0)도 "지남"으로 보인다', () => {
-    const row = cleanerBoard({ now: NOW, rooms: [roomState('601', { reservations: [reservation({ id: 'res-601', checkIn: at(-0.5) })], findings: [overdue('res-601')] })], workers, templates, workerId: 'w-1' }).others[0]
+    const row = cleanerBoard({ now: NOW, rooms: [roomState('601', { reservations: [reservation({ id: 'res-601', checkIn: at(-0.5) })], findings: [overdue('res-601')], arrivalId: 'res-601' })], workers, templates, workerId: 'w-1' }).others[0]
     assert.equal(row.passed, true)
     assert.equal(checkInText('ko', row.arrival, row.minutesToArrival, row.passed), '13:42 입실 · 0분 지남')
+  })
+})
+
+describe('제출한 입실 지연 객실', () => {
+  it('제출해도 "오늘 입실 없음"이 아니라 지난 입실을 그대로 보여 준다 (서버가 승인 전까지 기준 예약을 유지)', () => {
+    const state = roomState('504', { task: task({ id: 't-504', workerId: 'w-1', status: 'submitted' }), reservations: [reservation({ id: 'res-504', checkIn: at(-42) })], arrivalId: 'res-504' })
+    const row = cleanerBoard({ now: NOW, rooms: [state], workers, templates, workerId: 'w-1' }).mine[0]
+    assert.equal(row.arrival?.id, 'res-504')
+    assert.equal(checkInText('ko', row.arrival, row.minutesToArrival, row.passed), '13:01 입실 · 42분 지남')
   })
 })
 

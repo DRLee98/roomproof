@@ -165,6 +165,24 @@ class ApiFlowTest {
     }
 
     @Test
+    fun `입실 지연 객실 - 제출해도 기준 예약과 입실 지연이 승인 때까지 남는다`() {
+        val room = board().roomNamed("504") // 김하나 배정, 입실 20분 지남
+        assertEquals("res-504-next", room["arrivalId"].asString())
+        assertEquals(listOf("finding.arrivalOverdue"), room.reasonKeys())
+        val roomId = room["room"]["id"].asString()
+        val taskId = room["task"]["id"].asString()
+
+        post("/api/rooms/$roomId/scan", mapOf("workerId" to "w-hana", "source" to "qr"))
+        val submitted = post("/api/tasks/$taskId/submit", mapOf("workerId" to "w-hana")).body["room"]
+        assertEquals("res-504-next", submitted["arrivalId"].asString(), "제출해도 지난 입실을 놓지 않는다")
+        assertEquals("finding.arrivalOverdueReview", submitted.reasonKeys().first(), "입실 지연이 검토 전 단계로 맨 앞에 남는다")
+
+        val approved = post("/api/tasks/$taskId/approve").body["room"]
+        assertFalse(approved.has("arrivalId"), "승인하면 다음 입실(없음)로 넘어간다")
+        assertFalse("finding.arrivalOverdueReview" in approved.reasonKeys())
+    }
+
+    @Test
     fun `청소자 흐름 - QR 시작, 사진, 제출하면 매니저 판정이 생긴다`() {
         val room = board().roomNamed("204") // 박민수 배정, 시작 전
         val roomId = room["room"]["id"].asString()
@@ -233,6 +251,21 @@ class ApiFlowTest {
         assertTrue(sent in 1..15, "$sent")
         val names = generateSequence { events.poll(2, TimeUnit.SECONDS) }.take(sent).map { json.readTree(it)["room"]["room"]["name"].asString() }.toList()
         assertTrue("204" in names || "402" in names, "입실이 가까워진 객실이 알림에 있어야 한다: $names")
+    }
+
+    @Test
+    fun `시간이 흘러 기준 예약만 바뀐 객실도 알린다`() {
+        val before = board().roomNamed("201") // 승인됨, 안내 보냄, 200분 뒤 입실
+        assertEquals("res-201-next", before["arrivalId"].asString())
+        assertTrue(before["findings"].isEmpty, "판정은 없다")
+        publisher.refreshFindings(DEMO_BRANCH_ID)
+        clock.now = clock.now.plusSeconds(201 * 60) // 입실 준비가 끝난 손님이 들어감
+        val events = subscribe()
+        val sent = publisher.refreshFindings(DEMO_BRANCH_ID)
+        val rooms = generateSequence { events.poll(2, TimeUnit.SECONDS) }.take(sent).map { json.readTree(it)["room"] }.toList()
+        val after = rooms.firstOrNull { it["room"]["name"].asString() == "201" } ?: fail("판정은 그대로여도 기준 예약이 바뀌면 보내야 한다")
+        assertTrue(after["findings"].isEmpty, "판정은 그대로")
+        assertFalse(after.has("arrivalId"), "지난 입실을 붙잡지 않고 다음 입실(없음)로 넘어간다")
     }
 
     @Test

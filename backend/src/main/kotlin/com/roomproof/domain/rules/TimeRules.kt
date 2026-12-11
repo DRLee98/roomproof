@@ -5,6 +5,7 @@ package com.roomproof.domain.rules
 import com.roomproof.domain.Finding
 import com.roomproof.domain.RuleId
 import com.roomproof.domain.Severity
+import com.roomproof.domain.TaskStatus
 import com.roomproof.domain.minutesBetween
 import java.time.Duration
 import kotlin.math.floor
@@ -12,25 +13,28 @@ import kotlin.math.floor
 private fun floorMinutes(value: Double): Int = floor(value).toInt()
 
 /**
- * 입실 시각이 지났는데 청소가 제출되지 않은 객실. 손님이 이미 문 앞에 있을 수 있는 가장 급한 경우다.
+ * 입실 시각이 지났는데 청소가 승인되지 않은 객실. 손님이 이미 문 앞이나 객실 안에 있을 수 있는 가장 급한 경우다.
  * 입실 위험(ArrivalRisk)은 다음 입실만 보므로 입실 시각이 지나는 순간 신호가 사라졌다. 그 빈자리를 이 규칙이 잇는다.
- * 대상: 입실 시각이 arrivalOverdueWindowMinutes 안에 지났고 아직 투숙 기간인 예약 중 가장 최근 것.
- * 그 뒤에는 거둔다. 그때까지 풀리지 않았다면 손님 문의로 이미 드러났을 것이고, 목록에 계속 남으면 잡음이 된다.
+ * 대상: 기준 예약(arrivalFor)의 입실 시각이 지났을 때. 기준 예약은 입실 지연 기간(arrivalOverdueWindowMinutes) 안에
+ * 지났고 아직 투숙 기간인 예약 중 가장 최근 것이다. 그 뒤에는 거둔다. 그때까지 풀리지 않았다면 손님 문의로 이미
+ * 드러났을 것이고, 목록에 계속 남으면 잡음이 된다.
+ * 단계: 제출 전이면 "아직 청소 제출 없음"(청소를 서두를 일), 제출 뒤 검토 전이면 "사진 검토 전"(바로 볼 일).
+ * 제출로 신호를 거두면 손님이 기다리는 방이 바로 승인해야 할 순간에 목록 위에서 사라져, 승인할 때까지 남긴다.
  * 가정: 작업과 예약을 잇는 값이 없어 객실의 현재 작업을 그 입실을 위한 청소로 본다.
  * 투숙 중에 다음 청소 작업을 미리 만들어 두는 운영이라면 오탐이 생기므로, 작업에 예약 id를 붙여야 한다.
  */
 object ArrivalOverdue : Rule {
     override fun evaluate(ctx: EvalContext): List<Finding> {
-        val window = Duration.ofMinutes(ctx.config.arrivalOverdueWindowMinutes)
-        val due = dueArrival(ctx.reservations, ctx.now, window) ?: return emptyList()
-        if (isSubmitted(ctx.task)) return emptyList()
+        if (ctx.task?.status == TaskStatus.APPROVED) return emptyList() // 안내만 남았으면 안내 미발송의 몫
+        val due = arrivalFor(ctx)?.takeIf { !it.checkIn.isAfter(ctx.now) } ?: return emptyList()
+        val submitted = ctx.task?.status == TaskStatus.SUBMITTED
         return listOf(
             Finding(
                 ruleId = RuleId.ARRIVAL_OVERDUE,
                 severity = Severity.RISK,
                 roomId = ctx.room.id,
                 taskId = ctx.task?.id,
-                reasonKey = "finding.arrivalOverdue",
+                reasonKey = if (submitted) "finding.arrivalOverdueReview" else "finding.arrivalOverdue",
                 params = mapOf(
                     "reservationId" to due.id,
                     "minutes" to floorMinutes(minutesBetween(due.checkIn, ctx.now)),
