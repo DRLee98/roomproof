@@ -24,6 +24,7 @@ export const vi: Messages = {
   'status.approved': 'Đã duyệt',
   'status.redo': 'Cần làm lại',
 
+  'rule.arrival-overdue': 'Quá giờ nhận phòng',
   'rule.arrival-risk': 'Sắp nhận phòng',
   'rule.guide-not-sent': 'Chưa gửi hướng dẫn',
   'rule.late-checkout': 'Trả phòng muộn',
@@ -31,6 +32,7 @@ export const vi: Messages = {
   'rule.too-fast': 'Quá nhanh',
   'rule.too-slow': 'Quá chậm',
 
+  'finding.arrivalOverdue': 'Đã quá giờ nhận phòng {minutes:duration}, chưa nộp kết quả dọn',
   'finding.arrivalRisk': 'Còn {minutes:duration} đến giờ nhận phòng, chưa nộp kết quả dọn',
   'finding.guideNotSent': 'Hướng dẫn vào phòng trễ {overdueMinutes:duration}',
   'finding.lateCheckout': 'Trả phòng trễ {overdueMinutes:duration}, còn {minutesUntilNext:duration} đến lượt nhận phòng tiếp theo',
@@ -68,6 +70,7 @@ export const vi: Messages = {
   'worker.allDone': 'Đã xong hết phòng của tôi',
   'worker.nextRoom': 'Phòng cần làm ngay',
   'worker.checkInIn': 'Nhận phòng lúc {time}, còn {minutes:duration}',
+  'worker.checkInPassed': 'Nhận phòng lúc {time}, đã quá {minutes:duration}',
   'worker.noCheckIn': 'Hôm nay không có khách nhận phòng',
   'worker.scanToStart': 'Quét mã QR ở cửa để bắt đầu',
   'worker.scanFailed': 'Mã QR này không phải mã phòng. Hãy quét lại mã QR ở cửa',
@@ -108,6 +111,7 @@ export const vi: Messages = {
   'worker.checkInAt': 'Nhận phòng {time}',
   'worker.lastRound': 'Ảnh lần trước',
   'common.cancel': 'Hủy',
+  'common.minutesPast': 'quá {minutes:duration}',
 
   'manager.title': 'Theo dõi nhận phòng hôm nay',
   'manager.order': 'Ngoại lệ trước, theo giờ nhận phòng',
@@ -129,6 +133,7 @@ export const vi: Messages = {
   'manager.summary': 'Nhận phòng trong 24 giờ: {arriving} · Cần xử lý: {attention} · Chờ duyệt: {review}',
   'manager.minutesLeft': 'còn {minutes:duration}',
   'manager.nextCheckIn': 'Lượt nhận phòng tới',
+  'manager.passedCheckIn': 'Nhận phòng (đã quá giờ)',
   'manager.previousGuest': 'Khách trước',
   'manager.leftAt': 'Đã trả phòng lúc {time}',
   'manager.notLeft': 'Chưa ghi nhận trả phòng · dự kiến {time}',
@@ -165,6 +170,7 @@ export const vi: Messages = {
   'manager.conflict': 'Trong lúc đó có người đã thay đổi việc này. Màn hình đang hiện trạng thái mới nhất',
   'common.requestFailed': 'Không gửi được. Hãy kiểm tra kết nối rồi thử lại',
   'common.sending': 'Đang gửi',
+  'action.arrival-overdue': 'Khách có thể đã đến. Hãy liên hệ khách trước, rồi đẩy nhanh việc dọn hoặc tìm phòng khác',
   'action.arrival-risk': 'Hỏi nhân viên còn việc gì, hoặc cử thêm người đang rảnh',
   'action.guide-not-sent': 'Hãy tự gửi hướng dẫn vào phòng cho khách. Tích hợp tin nhắn nằm ngoài phạm vi demo',
   'action.late-checkout': 'Kiểm tra khách đã rời phòng chưa, rồi sắp xếp việc dọn và giờ nhận phòng tiếp theo',

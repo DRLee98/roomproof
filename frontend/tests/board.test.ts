@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import { buildBoard, photoPairs, summarizeTask } from '../src/features/manager/board.ts'
+import { minutesUntil } from '../src/lib/rooms.ts'
 import { NOW, at, evidence, finding, reservation, roomState, snapshot, task, template } from './fixtures.ts'
 
 const names = (rows: { room: { name: string } }[]) => rows.map((r) => r.room.name)
@@ -86,5 +87,55 @@ describe('photoPairs / summarizeTask', () => {
     const base = snapshot([]).baselineMinutes
     assert.deepEqual(summarizeTask(task({ scan: { source: 'qr', startedAt: at(-14), endedAt: at(-2) } }), room, base), { minutes: 12, baseline: 40 })
     assert.deepEqual(summarizeTask(task({ scan: { source: 'qr', startedAt: at(-14) } }), room, base), { baseline: 40 })
+  })
+})
+
+describe('입실 지연 (서버 판정을 따른다)', () => {
+  const overdue = finding({ ruleId: 'arrival-overdue', reasonKey: 'finding.arrivalOverdue', params: { reservationId: 'res-due', minutes: 20 } })
+  const lateRooms = [
+    roomState('203', { findings: [finding()], reservations: [reservation({ checkIn: at(45) })] }),
+    roomState('504', {
+      findings: [overdue],
+      reservations: [reservation({ id: 'res-prev', checkIn: at(-26 * 60), checkOut: at(-150) }), reservation({ id: 'res-due', checkIn: at(-20) })],
+      task: task({ status: 'assigned' }),
+    }),
+    roomState('305', { reservations: [reservation({ id: 'res-past', checkIn: at(-30) })], task: task({ status: 'approved' }) }),
+  ]
+  const late = buildBoard({ now: NOW, rooms: lateRooms, templates: snapshot([]).templates, workers: snapshot([]).workers })
+  const row = (name: string) => [...late.attention, ...late.arriving, ...late.quiet].find((r) => r.room.name === name)!
+
+  it('입실 시각이 지난 객실이 입실 임박 객실보다 앞에 선다', () => {
+    assert.deepEqual(names(late.attention), ['504', '203'])
+  })
+  it('기준 입실은 서버가 지연으로 본 예약이고, 남은 분은 음수, 직전 투숙도 그 예약 기준', () => {
+    assert.equal(row('504').arrival?.id, 'res-due')
+    assert.equal(row('504').minutesToArrival, -20)
+    assert.equal(row('504').passed, true)
+    assert.equal(row('203').passed, false)
+    assert.equal(row('504').previous?.id, 'res-prev')
+  })
+  it('서버 판정이 없으면 지난 입실은 기준으로 삼지 않는다 (제출된 객실, 경보를 거둔 객실)', () => {
+    assert.equal(row('305').arrival, undefined)
+    assert.deepEqual(names(late.quiet), ['305'])
+  })
+  it('화면 시계가 서버의 1분 판정보다 먼저 입실 시각을 넘겨도, 입실 위험 판정이 가리키는 예약을 기준으로 유지한다', () => {
+    const justPassed = roomState('402', { findings: [finding({ params: { reservationId: 'res-402', minutes: 0 } })], reservations: [reservation({ id: 'res-402', checkIn: at(-0.5) })] })
+    const r = buildBoard({ now: NOW, rooms: [justPassed], templates: snapshot([]).templates, workers: snapshot([]).workers }).attention[0]
+    assert.equal(r.arrival?.id, 'res-402')
+    assert.equal(r.passed, true)
+  })
+  it('안내 미발송 객실은 입실 시각이 지나도 그 예약을 보여 준다 (청소는 승인돼 입실 지연은 아님)', () => {
+    const guide = roomState('304', {
+      findings: [finding({ ruleId: 'guide-not-sent', reasonKey: 'finding.guideNotSent', params: { reservationId: 'res-304', overdueMinutes: 180 } })],
+      reservations: [reservation({ id: 'res-304', checkIn: at(-5) })],
+      task: task({ status: 'approved' }),
+    })
+    const r = buildBoard({ now: NOW, rooms: [guide], templates: snapshot([]).templates, workers: snapshot([]).workers }).attention[0]
+    assert.equal(r.arrival?.id, 'res-304')
+    assert.equal(r.passed, true)
+  })
+  it('남은 분은 0 쪽으로 잘라 서버의 지난 분과 같은 숫자를 낸다', () => {
+    assert.equal(minutesUntil(reservation({ checkIn: at(-20.5) }), NOW), -20)
+    assert.equal(minutesUntil(reservation({ checkIn: at(20.5) }), NOW), 20)
   })
 })

@@ -30,7 +30,7 @@ export const REDO_REASONS = [
 ] as const
 export type RedoReason = (typeof REDO_REASONS)[number]
 
-export const RULE_IDS = ['arrival-risk', 'guide-not-sent', 'late-checkout', 'evidence-gaps', 'too-fast', 'too-slow'] as const
+export const RULE_IDS = ['arrival-overdue', 'arrival-risk', 'guide-not-sent', 'late-checkout', 'evidence-gaps', 'too-fast', 'too-slow'] as const
 export type RuleId = (typeof RULE_IDS)[number]
 
 export interface Room {

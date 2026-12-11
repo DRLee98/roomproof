@@ -2,15 +2,18 @@
 // 내 일을 끝낸 사람이 입실이 급한 객실을 알아보고 도울 수 있게 하기 위해서다.
 // React 없이 순수 함수로 두어 node:test로 정렬을 확인한다.
 
-import type { ChecklistTemplate, Reservation, RoomState, TaskStatus, Worker } from '../../api/types.ts'
-import { minutesUntil, nextArrival, photoPairs } from '../../lib/rooms.ts'
+import type { ChecklistTemplate, Locale, Reservation, RoomState, TaskStatus, Worker } from '../../api/types.ts'
+import { t } from '../../i18n/index.ts'
+import { arrivalOf, isPassed, minutesUntil, photoPairs } from '../../lib/rooms.ts'
+import { formatClock } from '../../lib/time.ts'
 
 export interface CleanerRow {
   state: RoomState
   worker?: Worker // 담당자
   mine: boolean
-  arrival?: Reservation
-  minutesToArrival?: number
+  arrival?: Reservation // 기준 입실 (입실 지연이면 이미 지난 입실)
+  passed: boolean // 기준 입실 시각이 지났음
+  minutesToArrival?: number // 지났으면 0 이하라 가장 앞에 선다
   photos?: { done: number; total: number } // 이번 회차에 찍은 항목 수 / 점검 항목 수. 다시 시작하기 전 재청소 객실은 없음
 }
 
@@ -33,13 +36,14 @@ const byArrival = (a: CleanerRow, b: CleanerRow) => (a.minutesToArrival ?? LAST)
 export function cleanerBoard(input: { now: Date; rooms: RoomState[]; workers: Worker[]; templates: ChecklistTemplate[]; workerId: string }): CleanerBoard {
   const rows = input.rooms.map((state): CleanerRow => {
     const { task, room } = state
-    const arrival = nextArrival(state.reservations, input.now)
+    const arrival = arrivalOf(state, input.now)
     const pairs = task && photoPairs(task, input.templates.find((t) => t.roomType === room.type))
     return {
       state,
       worker: task && input.workers.find((w) => w.id === task.workerId),
       mine: task?.workerId === input.workerId,
       arrival,
+      passed: isPassed(arrival, input.now),
       minutesToArrival: minutesUntil(arrival, input.now),
       photos: pairs && task.status !== 'redo' ? { done: pairs.filter((p) => p.evidence).length, total: pairs.length } : undefined,
     }
@@ -48,4 +52,11 @@ export function cleanerBoard(input: { now: Date; rooms: RoomState[]; workers: Wo
   const others = rows.filter((r) => !r.mine).sort(byArrival)
   const todo = mine.filter((r) => TODO_STATUSES.includes(r.state.task!.status))
   return { mine, others, next: todo[0], left: todo.length }
+}
+
+/** 입실 안내 문구: "14:20 입실까지 30분", 지났으면 "14:20 입실 · 20분 지남" */
+export function checkInText(L: Locale, arrival: Reservation | undefined, minutes: number | undefined, passed: boolean): string {
+  if (!arrival || minutes === undefined) return t(L, 'worker.noCheckIn')
+  const time = formatClock(arrival.checkIn)
+  return passed ? t(L, 'worker.checkInPassed', { time, minutes: Math.abs(minutes) }) : t(L, 'worker.checkInIn', { time, minutes })
 }

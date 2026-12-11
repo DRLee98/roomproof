@@ -3,8 +3,8 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import { captureVia, LIVE_WINDOW_MS } from '../src/features/cleaner/photo.ts'
-import { cleanerBoard } from '../src/features/cleaner/rooms.ts'
-import { NOW, at, evidence, reservation, roomState, snapshot, task, template } from './fixtures.ts'
+import { checkInText, cleanerBoard } from '../src/features/cleaner/rooms.ts'
+import { NOW, at, evidence, finding, reservation, roomState, snapshot, task, template } from './fixtures.ts'
 
 const names = (rows: { state: { room: { name: string } } }[]) => rows.map((r) => r.state.room.name)
 const { workers, templates } = snapshot([])
@@ -47,6 +47,37 @@ describe('cleanerBoard', () => {
   it('내 객실이 없거나 다 끝냈으면 지금 할 객실이 없다', () => {
     const b = cleanerBoard({ now: NOW, rooms, workers, templates, workerId: 'w-9' })
     assert.deepEqual([b.mine.length, b.next, b.left], [0, undefined, 0])
+  })
+})
+
+describe('입실 지연 (서버 판정을 따른다)', () => {
+  const overdue = (id: string) => finding({ ruleId: 'arrival-overdue', reasonKey: 'finding.arrivalOverdue', params: { reservationId: id, minutes: 20 } })
+  const lateRooms = [
+    roomState('501', { task: task({ id: 't-501', workerId: 'w-1', status: 'assigned' }), reservations: [reservation({ checkIn: at(60) })] }),
+    roomState('502', { task: task({ id: 't-502', workerId: 'w-1', status: 'assigned' }), reservations: [reservation({ id: 'res-502', checkIn: at(-20) })], findings: [overdue('res-502')] }),
+    roomState('503', { task: task({ id: 't-503', workerId: 'w-2', status: 'in_progress' }), reservations: [reservation({ checkIn: at(30) })] }),
+    roomState('504', { task: task({ id: 't-504', workerId: 'w-2', status: 'assigned' }), reservations: [reservation({ id: 'res-504', checkIn: at(-20) })], findings: [overdue('res-504')] }),
+  ]
+  const late = cleanerBoard({ now: NOW, rooms: lateRooms, workers, templates, workerId: 'w-1' })
+
+  it('내 할 일 중 입실 시각이 지난 객실이 지금 할 객실이 된다', () => {
+    assert.equal(late.next?.state.room.name, '502')
+    assert.equal(late.next?.minutesToArrival, -20)
+  })
+  it('다른 객실에서도 입실 시각이 지난 객실이 가장 앞에 선다 (도울 사람이 알아보게)', () => {
+    assert.deepEqual(names(late.others), ['504', '503'])
+  })
+  it('입실 문구는 남았으면 "입실까지", 지났으면 "지남" (음수를 보이지 않음)', () => {
+    const r = reservation({ checkIn: at(-20) })
+    assert.equal(checkInText('ko', r, -20, true), '13:23 입실 · 20분 지남')
+    assert.equal(checkInText('ko', reservation({ checkIn: at(30) }), 30, false), '14:13 입실까지 30분')
+    for (const locale of ['en', 'vi'] as const) assert.doesNotMatch(checkInText(locale, r, -20, true), /-\d/)
+    assert.equal(checkInText('ko', undefined, undefined, false), '오늘 입실 없음')
+  })
+  it('입실 직후 첫 1분(남은 분 0)도 "지남"으로 보인다', () => {
+    const row = cleanerBoard({ now: NOW, rooms: [roomState('601', { reservations: [reservation({ id: 'res-601', checkIn: at(-0.5) })], findings: [overdue('res-601')] })], workers, templates, workerId: 'w-1' }).others[0]
+    assert.equal(row.passed, true)
+    assert.equal(checkInText('ko', row.arrival, row.minutesToArrival, row.passed), '13:42 입실 · 0분 지남')
   })
 })
 

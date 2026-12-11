@@ -205,9 +205,13 @@ function findingTitle(row: BoardRow): string {
   return rest > 0 ? t(L, 'manager.moreFindings', { title, count: rest }) : title
 }
 
+/** 입실까지 "N분 남음", 지났으면 "N분 지남" */
+const minutesText = (row: BoardRow, minutes: number) =>
+  row.passed ? t(L, 'common.minutesPast', { minutes: Math.abs(minutes) }) : t(L, 'manager.minutesLeft', { minutes })
+
 function arrivalLabel(row: BoardRow): string | undefined {
   if (!row.arrival || row.minutesToArrival === undefined) return undefined
-  return row.minutesToArrival <= MINUTES_LEFT_WITHIN ? t(L, 'manager.minutesLeft', { minutes: row.minutesToArrival }) : formatClock(row.arrival.checkIn)
+  return row.minutesToArrival <= MINUTES_LEFT_WITHIN ? minutesText(row, row.minutesToArrival) : formatClock(row.arrival.checkIn)
 }
 
 function CalmRow({ row, current, onSelect, flashKey }: { row: BoardRow; current: boolean; onSelect(): void; flashKey?: number }) {
@@ -255,6 +259,7 @@ function Team({ live }: { live: LiveBoard }) {
 
 function Detail({ row, now, live, receive }: { row: BoardRow; now: Date; live: LiveBoard; receive(event: BoardEvent): void }) {
   const { room, task, worker, arrival, previous, findings, template } = row
+  const { passed } = row
   const [reason, setReason] = useState<RedoReason>()
   const [note, setNote] = useState('')
   const [notice, setNotice] = useState<Notice>()
@@ -305,7 +310,7 @@ function Detail({ row, now, live, receive }: { row: BoardRow; now: Date; live: L
         <span className={`body-md ${s.muted}`}>
           {worker?.name ?? t(L, 'manager.unassigned')}
           {arrival && ` · ${t(L, 'manager.checkInAt', { time: formatClock(arrival.checkIn) })}`}
-          {row.minutesToArrival !== undefined && row.minutesToArrival >= 0 && ` · ${t(L, 'manager.minutesLeft', { minutes: row.minutesToArrival })}`}
+          {row.minutesToArrival !== undefined && ` · ${minutesText(row, row.minutesToArrival)}`}
         </span>
       </div>
 
@@ -332,8 +337,8 @@ function Detail({ row, now, live, receive }: { row: BoardRow; now: Date; live: L
             <h3 className={`label-sm ${s.factLabel}`} style={{ margin: 0 }}>{t(L, 'manager.reservation')}</h3>
             <ul className={s.rows}>
               <li className={s.rowLine}>
-                <span className={s.rowKey}>{t(L, 'manager.nextCheckIn')}</span>
-                <span>{arrival ? formatClock(arrival.checkIn) : t(L, 'manager.noCheckIn')}</span>
+                <span className={s.rowKey}>{t(L, passed ? 'manager.passedCheckIn' : 'manager.nextCheckIn')}</span>
+                <span className={passed ? s.rowWarn : undefined}>{arrival ? formatClock(arrival.checkIn) : t(L, 'manager.noCheckIn')}</span>
               </li>
               {previous && (
                 <li className={s.rowLine}>

@@ -23,6 +23,7 @@ export const en: Messages = {
   'status.approved': 'Approved',
   'status.redo': 'Redo needed',
 
+  'rule.arrival-overdue': 'Check-in overdue',
   'rule.arrival-risk': 'Arrival at risk',
   'rule.guide-not-sent': 'Guide not sent',
   'rule.late-checkout': 'Late checkout',
@@ -30,6 +31,7 @@ export const en: Messages = {
   'rule.too-fast': 'Too fast',
   'rule.too-slow': 'Too slow',
 
+  'finding.arrivalOverdue': 'Check-in time passed {minutes:duration} ago, cleaning not submitted',
   'finding.arrivalRisk': 'Check-in in {minutes:duration}, cleaning not submitted',
   'finding.guideNotSent': 'Entry guide {overdueMinutes:duration} overdue',
   'finding.lateCheckout': 'Checkout {overdueMinutes:duration} late, next check-in in {minutesUntilNext:duration}',
@@ -67,6 +69,7 @@ export const en: Messages = {
   'worker.allDone': 'All my rooms are done',
   'worker.nextRoom': 'Do this room now',
   'worker.checkInIn': 'Check-in at {time}, in {minutes:duration}',
+  'worker.checkInPassed': 'Check-in at {time}, {minutes:duration} ago',
   'worker.noCheckIn': 'No check-in today',
   'worker.scanToStart': 'Scan the door QR to start',
   'worker.scanFailed': "This QR isn't a room code. Scan the QR on the door again",
@@ -107,6 +110,7 @@ export const en: Messages = {
   'worker.checkInAt': 'Check-in {time}',
   'worker.lastRound': 'Previous photo',
   'common.cancel': 'Cancel',
+  'common.minutesPast': '{minutes:duration} ago',
 
   'manager.title': "Today's check-ins",
   'manager.order': 'Exceptions first, by check-in time',
@@ -128,6 +132,7 @@ export const en: Messages = {
   'manager.summary': 'Check-ins within 24 h: {arriving} · Needs attention: {attention} · Waiting for review: {review}',
   'manager.minutesLeft': 'in {minutes:duration}',
   'manager.nextCheckIn': 'Next check-in',
+  'manager.passedCheckIn': 'Check-in (time passed)',
   'manager.previousGuest': 'Previous guest',
   'manager.leftAt': 'Left at {time}',
   'manager.notLeft': 'No checkout record · due {time}',
@@ -164,6 +169,7 @@ export const en: Messages = {
   'manager.conflict': 'Someone changed this task in the meantime. The screen shows the latest state',
   'common.requestFailed': "Couldn't send. Check the connection and try again",
   'common.sending': 'Sending',
+  'action.arrival-overdue': 'The guest may already be at the door. Contact them first, then speed up cleaning or find another room',
   'action.arrival-risk': 'Ask the cleaner what is left, or send a free cleaner to help',
   'action.guide-not-sent': 'Send the entry guide to the guest yourself. Messaging is out of scope for this demo',
   'action.late-checkout': 'Check whether the guest has left, then coordinate cleaning and the next check-in',

@@ -1,5 +1,5 @@
 // 데모 데이터. 한 지점 16객실, 작업자 3명, 오늘 입실과 청소 상태를 now 기준 상대 시각으로 만든다.
-// 언제 열어도 규칙 6종이 모두 한 번 이상 걸리도록 짰고, 객실별로 기대하는 예외는 DemoSeedTest가 고정한다.
+// 언제 열어도 규칙 7종이 모두 한 번 이상 걸리도록 짰고, 객실별로 기대하는 예외는 DemoSeedTest가 고정한다.
 // 실제 운영의 "정오 안내" 같은 시각 규칙 대신 상대 시각을 쓰는 이유: 시연 시각과 무관하게 같은 장면이 나와야 해서.
 package com.roomproof.seed
 
@@ -167,8 +167,8 @@ private val PLAN: Map<String, RoomPlan> = linkedMapOf(
             shots(Shot("bed", "shot-bed", -13.0), Shot("bath", "shot-bath", -10.0), Shot("towel", "shot-towel", -7.0), Shot("floor", "shot-floor", -4.0)),
         ),
     ),
-    // 시작 전, 오늘 입실 없음
-    "504" to RoomPlan(Previous(-150, -170), task = TaskPlan("w-hana", TaskStatus.ASSIGNED)),
+    // 입실 지연: 입실 시각이 20분 지났는데 청소를 시작도 못 함
+    "504" to RoomPlan(Previous(-150, -170), Next(-20), task = TaskPlan("w-hana", TaskStatus.ASSIGNED)),
 )
 
 /** now를 10분 단위로 내린 시각. 화면에 14:30처럼 보이게 */

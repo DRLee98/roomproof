@@ -6,6 +6,7 @@ import java.time.Instant
 data class RuleConfig(
     val baselineMinutes: Map<RoomType, Int>, // 객실 유형별 기준 청소 시간
     val arrivalRiskMinutes: Int, // 다음 입실까지 이 시간 이하이고 미제출이면 위험
+    val arrivalOverdueWindowMinutes: Long, // 입실 시각이 지난 뒤 이 시간까지 미제출이면 입실 지연
     val lateCheckoutWindowMinutes: Int, // 미퇴실 상태에서 다음 입실까지 이 시간 이하면 주의
     val guideAlertGraceMinutes: Long, // 안내 미발송 경보를 체크인 시각 이후 이 시간까지만 유지
     val tooFastRatio: Double, // 기준 대비 이 비율 미만이면 너무 빠름
@@ -19,6 +20,7 @@ data class RuleConfig(
         val DEFAULT = RuleConfig(
             baselineMinutes = mapOf(RoomType.STUDIO to 30, RoomType.TWIN to 40, RoomType.SUITE to 60),
             arrivalRiskMinutes = 60,
+            arrivalOverdueWindowMinutes = 360,
             lateCheckoutWindowMinutes = 90,
             guideAlertGraceMinutes = 360,
             tooFastRatio = 0.5,

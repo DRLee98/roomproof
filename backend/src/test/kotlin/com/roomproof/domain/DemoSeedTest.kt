@@ -23,6 +23,7 @@ class DemoSeedTest {
         "403" to listOf("finding.evidenceFile", "finding.evidenceMissing"),
         "502" to listOf("finding.evidenceBurst"),
         "503" to listOf("finding.tooFast"),
+        "504" to listOf("finding.arrivalOverdue"),
     )
 
     private fun findings(seed: SeedData, now: Instant): Map<String, List<Finding>> =
@@ -56,7 +57,7 @@ class DemoSeedTest {
     }
 
     @Test
-    fun `규칙 6종과 작업 상태 5종이 모두 한 번 이상 나온다`() {
+    fun `규칙 7종과 작업 상태 5종이 모두 한 번 이상 나온다`() {
         val now = Instant.parse("2026-12-12T04:43:00Z")
         val seed = buildSeed(now)
         assertEquals(RuleId.entries.toSet(), findings(seed, now).values.flatten().map { it.ruleId }.toSet())

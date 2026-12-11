@@ -9,6 +9,7 @@ import com.roomproof.domain.Reservation
 import com.roomproof.domain.Room
 import com.roomproof.domain.RuleConfig
 import com.roomproof.domain.TaskStatus
+import java.time.Duration
 import java.time.Instant
 
 data class EvalContext(
@@ -24,7 +25,7 @@ fun interface Rule {
     fun evaluate(ctx: EvalContext): List<Finding>
 }
 
-private val ALL: List<Rule> = listOf(ArrivalRisk, GuideNotSent, LateCheckout, EvidenceGaps, DurationOutlier)
+private val ALL: List<Rule> = listOf(ArrivalOverdue, ArrivalRisk, GuideNotSent, LateCheckout, EvidenceGaps, DurationOutlier)
 
 /** 한 객실(과 그 작업)에 모든 규칙을 적용해 심각도순으로 반환. 같은 심각도는 규칙 순서를 지킨다 */
 fun evaluateRoom(ctx: EvalContext): List<Finding> = ALL.flatMap { it.evaluate(ctx) }.sortedBy { it.severity.ordinal }
@@ -32,6 +33,15 @@ fun evaluateRoom(ctx: EvalContext): List<Finding> = ALL.flatMap { it.evaluate(ct
 /** now 이후 가장 먼저 입실하는 예약 */
 internal fun nextArrival(reservations: List<Reservation>, now: Instant): Reservation? =
     reservations.filter { it.checkIn.isAfter(now) }.minByOrNull { it.checkIn }
+
+/**
+ * 입실 시각이 지났고(window 안) 아직 투숙 기간인 예약 중 가장 최근 것. 입실 지연 판정용.
+ * nextArrival은 입실 시각이 지나면 그 예약을 놓치므로, 이미 문 앞에 있을 손님은 이것으로 찾는다.
+ */
+internal fun dueArrival(reservations: List<Reservation>, now: Instant, window: Duration): Reservation? =
+    reservations
+        .filter { !it.checkIn.isAfter(now) && it.checkIn.plus(window).isAfter(now) && it.checkOut.isAfter(now) }
+        .maxByOrNull { it.checkIn }
 
 /** 주어진 예약 바로 앞에 입실한 예약 (직전 투숙). 그보다 오래된 예약은 보지 않는다 */
 internal fun previousStay(reservations: List<Reservation>, next: Reservation): Reservation? =

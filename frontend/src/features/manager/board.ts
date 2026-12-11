@@ -2,7 +2,7 @@
 // React 없이 순수 함수로 두어 node:test로 정렬과 묶음을 확인한다.
 
 import type { ChecklistTemplate, CleaningTask, Finding, Reservation, Room, RoomState, Severity, Worker } from '../../api/types.ts'
-import { minutesUntil, nextArrival, previousStay } from '../../lib/rooms.ts'
+import { arrivalOf, isPassed, minutesUntil, previousStay } from '../../lib/rooms.ts'
 
 export { photoPairs, type PhotoPair } from '../../lib/rooms.ts'
 
@@ -24,9 +24,10 @@ export interface BoardRow {
   worker?: Worker
   template?: ChecklistTemplate
   reservations: Reservation[] // 이 객실의 예약, 입실 시각순
-  arrival?: Reservation // 지금 이후 첫 입실 (시간 폭과 무관)
+  arrival?: Reservation // 기준 입실: 판정이 가리키는 예약(입실 지연이면 이미 지남), 없으면 지금 이후 첫 입실
+  passed: boolean // 기준 입실 시각이 지났음
   previous?: Reservation // 그 입실 직전 투숙
-  minutesToArrival?: number
+  minutesToArrival?: number // 입실이 지났으면 0 이하
   findings: Finding[] // 심각도순
   severity?: Severity // 가장 높은 심각도
   needsReview: boolean // 제출됐고 매니저 결정을 기다림
@@ -49,7 +50,7 @@ export function buildRow(input: BoardInput, state: RoomState): BoardRow {
   const { now } = input
   const { room, task, findings } = state
   const reservations = [...state.reservations].sort((a, b) => ms(a.checkIn) - ms(b.checkIn))
-  const arrival = nextArrival(reservations, now)
+  const arrival = arrivalOf({ reservations, findings }, now)
   return {
     room,
     task,
@@ -58,6 +59,7 @@ export function buildRow(input: BoardInput, state: RoomState): BoardRow {
     reservations,
     arrival,
     previous: arrival && previousStay(reservations, arrival),
+    passed: isPassed(arrival, now),
     minutesToArrival: minutesUntil(arrival, now),
     findings,
     severity: findings[0]?.severity,

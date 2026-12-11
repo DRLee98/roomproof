@@ -1,4 +1,4 @@
-// 시각 규칙: 입실 위험, 안내 미발송, 체크아웃 지연. 작업 상태와 상관없이 시간이 흐르면 생기고 사라진다.
+// 시각 규칙: 입실 지연, 입실 위험, 안내 미발송, 체크아웃 지연. 작업 상태와 상관없이 시간이 흐르면 생기고 사라진다.
 // 그래서 서버가 1분마다 다시 판정해 바뀐 객실만 알린다.
 package com.roomproof.domain.rules
 
@@ -10,6 +10,35 @@ import java.time.Duration
 import kotlin.math.floor
 
 private fun floorMinutes(value: Double): Int = floor(value).toInt()
+
+/**
+ * 입실 시각이 지났는데 청소가 제출되지 않은 객실. 손님이 이미 문 앞에 있을 수 있는 가장 급한 경우다.
+ * 입실 위험(ArrivalRisk)은 다음 입실만 보므로 입실 시각이 지나는 순간 신호가 사라졌다. 그 빈자리를 이 규칙이 잇는다.
+ * 대상: 입실 시각이 arrivalOverdueWindowMinutes 안에 지났고 아직 투숙 기간인 예약 중 가장 최근 것.
+ * 그 뒤에는 거둔다. 그때까지 풀리지 않았다면 손님 문의로 이미 드러났을 것이고, 목록에 계속 남으면 잡음이 된다.
+ * 가정: 작업과 예약을 잇는 값이 없어 객실의 현재 작업을 그 입실을 위한 청소로 본다.
+ * 투숙 중에 다음 청소 작업을 미리 만들어 두는 운영이라면 오탐이 생기므로, 작업에 예약 id를 붙여야 한다.
+ */
+object ArrivalOverdue : Rule {
+    override fun evaluate(ctx: EvalContext): List<Finding> {
+        val window = Duration.ofMinutes(ctx.config.arrivalOverdueWindowMinutes)
+        val due = dueArrival(ctx.reservations, ctx.now, window) ?: return emptyList()
+        if (isSubmitted(ctx.task)) return emptyList()
+        return listOf(
+            Finding(
+                ruleId = RuleId.ARRIVAL_OVERDUE,
+                severity = Severity.RISK,
+                roomId = ctx.room.id,
+                taskId = ctx.task?.id,
+                reasonKey = "finding.arrivalOverdue",
+                params = mapOf(
+                    "reservationId" to due.id,
+                    "minutes" to floorMinutes(minutesBetween(due.checkIn, ctx.now)),
+                ),
+            ),
+        )
+    }
+}
 
 /** 다음 입실이 임박했는데 청소가 제출되지 않은 객실 */
 object ArrivalRisk : Rule {
@@ -25,7 +54,7 @@ object ArrivalRisk : Rule {
                 roomId = ctx.room.id,
                 taskId = ctx.task?.id,
                 reasonKey = "finding.arrivalRisk",
-                params = mapOf("minutes" to minutesLeft),
+                params = mapOf("reservationId" to next.id, "minutes" to minutesLeft),
             ),
         )
     }

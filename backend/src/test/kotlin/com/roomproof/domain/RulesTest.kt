@@ -1,6 +1,7 @@
-// 규칙 6종과 evaluateRoom 정렬 테스트. 프런트엔드 시절 TS 테스트와 같은 사례를 옮겼다.
+// 규칙 7종과 evaluateRoom 정렬 테스트. 프런트엔드 시절 TS 테스트와 같은 사례를 옮겼다.
 package com.roomproof.domain
 
+import com.roomproof.domain.rules.ArrivalOverdue
 import com.roomproof.domain.rules.ArrivalRisk
 import com.roomproof.domain.rules.DurationOutlier
 import com.roomproof.domain.rules.EvidenceGaps
@@ -14,13 +15,74 @@ import kotlin.test.assertTrue
 
 class RulesTest {
     @Nested
+    inner class `arrival-overdue` {
+        @Test
+        fun `입실 시각이 20분 지났는데 시작 전이면 위험, 지난 분과 예약을 알린다`() {
+            val f = ArrivalOverdue.evaluate(ctx(task(TaskStatus.ASSIGNED, scan = null, evidence = emptyList()), listOf(reservation(checkIn = at(-20)))))
+            assertEquals(1, f.size)
+            assertEquals(Severity.RISK, f[0].severity)
+            assertEquals("finding.arrivalOverdue", f[0].reasonKey)
+            assertEquals(mapOf("reservationId" to "res-1", "minutes" to 20), f[0].params)
+        }
+
+        @Test
+        fun `입실 위험이던 객실은 입실 시각이 지나는 순간 입실 지연으로 넘어간다 (신호가 끊기지 않음)`() {
+            val inProgress = task(TaskStatus.IN_PROGRESS, scan = ScanRecord(ScanSource.QR, at(-30)))
+            val r = listOf(reservation(checkIn = at(1)))
+            assertEquals(listOf(RuleId.ARRIVAL_RISK), evaluateRoom(ctx(inProgress, r)).map { it.ruleId })
+            val atCheckIn = ctx(inProgress, listOf(reservation(checkIn = at(0))))
+            assertEquals(listOf(RuleId.ARRIVAL_OVERDUE), evaluateRoom(atCheckIn).map { it.ruleId })
+            assertEquals(0, evaluateRoom(atCheckIn).single().params["minutes"])
+        }
+
+        @Test
+        fun `제출이나 승인된 객실은 입실 시각이 지나도 신호 없음`() {
+            val r = listOf(reservation(checkIn = at(-20)))
+            assertEquals(0, ArrivalOverdue.evaluate(ctx(task(), r)).size)
+            assertEquals(0, ArrivalOverdue.evaluate(ctx(task(TaskStatus.APPROVED), r)).size)
+        }
+
+        @Test
+        fun `재청소 요청 상태도 미완료로 본다`() {
+            assertEquals(1, ArrivalOverdue.evaluate(ctx(task(TaskStatus.REDO), listOf(reservation(checkIn = at(-20))))).size)
+        }
+
+        @Test
+        fun `입실 뒤 6시간까지만 알리고 그 뒤에는 거둔다`() {
+            val assigned = task(TaskStatus.ASSIGNED, scan = null, evidence = emptyList())
+            assertEquals(1, ArrivalOverdue.evaluate(ctx(assigned, listOf(reservation(checkIn = at(-359))))).size)
+            assertEquals(0, ArrivalOverdue.evaluate(ctx(assigned, listOf(reservation(checkIn = at(-360))))).size)
+        }
+
+        @Test
+        fun `이미 퇴실 시각이 지난 예약은 보지 않는다`() {
+            val dayUse = reservation(checkIn = at(-120), checkOut = at(-10))
+            assertEquals(0, ArrivalOverdue.evaluate(ctx(task(TaskStatus.ASSIGNED), listOf(dayUse))).size)
+        }
+
+        @Test
+        fun `입실 시각 전이면 이 규칙은 신호 없음 (입실 위험의 몫)`() {
+            assertEquals(0, ArrivalOverdue.evaluate(ctx(task(TaskStatus.IN_PROGRESS), listOf(reservation(checkIn = at(30))))).size)
+        }
+
+        @Test
+        fun `지난 예약이 여럿이면 가장 최근 입실을 본다`() {
+            val older = reservation(id = "res-old", checkIn = at(-300))
+            val recent = reservation(id = "res-recent", checkIn = at(-15))
+            val f = ArrivalOverdue.evaluate(ctx(task(TaskStatus.ASSIGNED), listOf(recent, older)))
+            assertEquals("res-recent", f.single().params["reservationId"])
+            assertEquals(15, f.single().params["minutes"])
+        }
+    }
+
+    @Nested
     inner class `arrival-risk` {
         @Test
         fun `입실 60분 전인데 진행 중이면 위험`() {
             val f = ArrivalRisk.evaluate(ctx(task(TaskStatus.IN_PROGRESS), listOf(reservation(checkIn = at(45)))))
             assertEquals(1, f.size)
             assertEquals(Severity.RISK, f[0].severity)
-            assertEquals(45, f[0].params["minutes"])
+            assertEquals(mapOf("reservationId" to "res-1", "minutes" to 45), f[0].params)
         }
 
         @Test

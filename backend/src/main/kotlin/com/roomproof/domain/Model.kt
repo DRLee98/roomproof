@@ -41,6 +41,7 @@ enum class RedoReason(override val code: String) : Coded {
 }
 
 enum class RuleId(override val code: String) : Coded {
+    ARRIVAL_OVERDUE("arrival-overdue"),
     ARRIVAL_RISK("arrival-risk"),
     GUIDE_NOT_SENT("guide-not-sent"),
     LATE_CHECKOUT("late-checkout"),

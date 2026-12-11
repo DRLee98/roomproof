@@ -28,6 +28,7 @@ export const ko = {
   'status.redo': '다시 해야 함',
 
   // 규칙 이름 (예외 목록 제목)
+  'rule.arrival-overdue': '입실 지연',
   'rule.arrival-risk': '입실 위험',
   'rule.guide-not-sent': '안내 미발송',
   'rule.late-checkout': '체크아웃 지연',
@@ -36,6 +37,7 @@ export const ko = {
   'rule.too-slow': '너무 느림',
 
   // 규칙 결과 (Finding.reasonKey, params는 규칙이 채운다)
+  'finding.arrivalOverdue': '입실 시각 {minutes:duration} 지남, 아직 청소 제출 없음',
   'finding.arrivalRisk': '입실까지 {minutes:duration}, 아직 청소 제출 없음',
   'finding.guideNotSent': '출입 안내가 {overdueMinutes:duration} 늦어짐',
   'finding.lateCheckout': '퇴실 {overdueMinutes:duration} 지연, 다음 입실까지 {minutesUntilNext:duration}',
@@ -76,6 +78,7 @@ export const ko = {
   'worker.allDone': '내 객실은 다 끝냈어요',
   'worker.nextRoom': '지금 할 객실',
   'worker.checkInIn': '{time} 입실까지 {minutes:duration}',
+  'worker.checkInPassed': '{time} 입실 · {minutes:duration} 지남',
   'worker.noCheckIn': '오늘 입실 없음',
   'worker.scanToStart': '문 앞 QR 찍고 시작하기',
   'worker.scanFailed': '이 QR은 객실 코드가 아니에요. 문 앞 QR을 다시 찍어 주세요',
@@ -116,6 +119,7 @@ export const ko = {
   'worker.checkInAt': '{time} 입실',
   'worker.lastRound': '지난 사진',
   'common.cancel': '취소',
+  'common.minutesPast': '{minutes:duration} 지남',
 
   // 매니저 화면
   'manager.title': '오늘 입실 관제',
@@ -139,6 +143,7 @@ export const ko = {
   'manager.summary': '24시간 안 입실 {arriving} · 손댈 객실 {attention} · 검토 대기 {review}',
   'manager.minutesLeft': '{minutes:duration} 남음',
   'manager.nextCheckIn': '다음 입실',
+  'manager.passedCheckIn': '입실 (시각 지남)',
   'manager.previousGuest': '직전 손님',
   'manager.leftAt': '{time} 퇴실',
   'manager.notLeft': '퇴실 기록 없음 · 예정 {time}',
@@ -175,6 +180,7 @@ export const ko = {
   'manager.conflict': '그사이 다른 사람이 이 작업을 바꿨어요. 화면은 최신 상태예요',
   'common.requestFailed': '보내지 못했어요. 연결을 확인하고 다시 눌러 주세요',
   'common.sending': '보내는 중',
+  'action.arrival-overdue': '손님이 이미 도착했을 수 있어요. 먼저 손님에게 연락해 상황을 알리고, 청소를 서두르거나 다른 객실을 알아보세요',
   'action.arrival-risk': '담당자에게 남은 항목을 묻거나, 손이 빈 작업자를 붙이세요',
   'action.guide-not-sent': '손님에게 출입 안내를 직접 보내세요. 메시지 연동은 이 데모의 범위 밖이에요',
   'action.late-checkout': '투숙객이 나갔는지 확인하고, 청소 담당과 다음 손님 입실 시각을 조율하세요',

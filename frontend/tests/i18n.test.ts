@@ -138,9 +138,10 @@ describe('t', () => {
 })
 
 describe('규칙 결과 번역 (서버 판정 → t)', () => {
-  /** 규칙 6종이 내는 판정. 파라미터 이름은 backend domain/rules의 mapOf(...)와 같다 */
+  /** 규칙 7종이 내는 판정. 파라미터 이름은 backend domain/rules의 mapOf(...)와 같다 */
   const findings: Finding[] = [
-    { ruleId: 'arrival-risk', severity: 'risk', reasonKey: 'finding.arrivalRisk', params: { minutes: 45 } },
+    { ruleId: 'arrival-overdue', severity: 'risk', reasonKey: 'finding.arrivalOverdue', params: { reservationId: 'res-1', minutes: 20 } },
+    { ruleId: 'arrival-risk', severity: 'risk', reasonKey: 'finding.arrivalRisk', params: { reservationId: 'res-1', minutes: 45 } },
     { ruleId: 'guide-not-sent', severity: 'risk', reasonKey: 'finding.guideNotSent', params: { reservationId: 'res-1', overdueMinutes: 20 } },
     { ruleId: 'late-checkout', severity: 'warn', reasonKey: 'finding.lateCheckout', params: { overdueMinutes: 160, minutesUntilNext: 45 } },
     { ruleId: 'evidence-gaps', severity: 'warn', reasonKey: 'finding.evidenceMissing', params: { count: 1, version: 3 } },
@@ -150,7 +151,7 @@ describe('규칙 결과 번역 (서버 판정 → t)', () => {
     { ruleId: 'too-slow', severity: 'info', reasonKey: 'finding.tooSlow', params: { minutes: 75, baseline: 30 } },
   ]
 
-  it('목록이 백엔드 규칙의 reasonKey와 규칙 6종을 모두 덮는다', () => {
+  it('목록이 백엔드 규칙의 reasonKey와 규칙 7종을 모두 덮는다', () => {
     assert.deepEqual([...new Set(findings.map((f) => f.reasonKey))].sort(), [...keysInBackend('domain/rules/', 'finding')].sort())
     assert.deepEqual([...new Set(findings.map((f) => f.ruleId))].sort(), [...RULE_IDS].sort())
   })
@@ -164,9 +165,15 @@ describe('규칙 결과 번역 (서버 판정 → t)', () => {
     }
   })
   it('예: 입실 45분 전 미제출을 세 언어로', () => {
-    const f = findings[0]
+    const f = findings.find((x) => x.reasonKey === 'finding.arrivalRisk')!
     assert.equal(t('ko', f.reasonKey, f.params), '입실까지 45분, 아직 청소 제출 없음')
     assert.equal(t('en', f.reasonKey, f.params), 'Check-in in 45 min, cleaning not submitted')
     assert.equal(t('vi', f.reasonKey, f.params), 'Còn 45 phút đến giờ nhận phòng, chưa nộp kết quả dọn')
+  })
+  it('예: 입실 시각 20분 지남을 세 언어로', () => {
+    const f = findings.find((x) => x.reasonKey === 'finding.arrivalOverdue')!
+    assert.equal(t('ko', f.reasonKey, f.params), '입실 시각 20분 지남, 아직 청소 제출 없음')
+    assert.equal(t('en', f.reasonKey, f.params), 'Check-in time passed 20 min ago, cleaning not submitted')
+    assert.equal(t('vi', f.reasonKey, f.params), 'Đã quá giờ nhận phòng 20 phút, chưa nộp kết quả dọn')
   })
 })

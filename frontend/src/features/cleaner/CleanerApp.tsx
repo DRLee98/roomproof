@@ -15,7 +15,7 @@ import { Icon } from '../../ui/Icon.tsx'
 import s from './cleaner.module.css'
 import { loadPrefs, savePrefs, type CleanerPrefs } from './prefs.ts'
 import { RoomScreen } from './RoomScreen.tsx'
-import { cleanerBoard, type CleanerRow } from './rooms.ts'
+import { checkInText, cleanerBoard, type CleanerRow } from './rooms.ts'
 
 const TICK_MS = 30_000 // 남은 시간, 걸린 시간 표시 갱신
 const URGENT_MINUTES = 90 // 입실이 이 안이면 빨갛게
@@ -179,12 +179,8 @@ function PickWorker({ L, board, onPick }: { L: Locale; board: LiveBoard; onPick(
   )
 }
 
-function checkInText(L: Locale, row: CleanerRow): string {
-  if (!row.arrival || row.minutesToArrival === undefined) return t(L, 'worker.noCheckIn')
-  return t(L, 'worker.checkInIn', { time: formatClock(row.arrival.checkIn), minutes: row.minutesToArrival })
-}
-
 const urgent = (row: CleanerRow) => row.minutesToArrival !== undefined && row.minutesToArrival <= URGENT_MINUTES
+
 
 function Home({ L, now, board, worker }: { L: Locale; now: Date; board: LiveBoard; worker: Worker }) {
   const b = cleanerBoard({ now, rooms: Object.values(board.rooms), workers: board.snapshot.workers, templates: board.snapshot.templates, workerId: worker.id })
@@ -197,7 +193,7 @@ function Home({ L, now, board, worker }: { L: Locale; now: Date; board: LiveBoar
             <span className={s.nextRoom}>{t(L, 'common.room', { name: b.next.state.room.name })}</span>
             <span className={s.nextMeta}>
               <span>{t(L, `status.${b.next.state.task!.status}`)}{b.next.photos && ` · ${t(L, 'worker.photoCount', b.next.photos)}`}</span>
-              <span className={urgent(b.next) ? s.nextUrgent : undefined}>{checkInText(L, b.next)}</span>
+              <span className={urgent(b.next) ? s.nextUrgent : undefined}>{checkInText(L, b.next.arrival, b.next.minutesToArrival, b.next.passed)}</span>
             </span>
             <span className={s.chevron}><Icon name="chevron" size={22} /></span>
           </button>
@@ -215,7 +211,7 @@ function Home({ L, now, board, worker }: { L: Locale; now: Date; board: LiveBoar
           {b.mine.map((row) => (
             <Row key={row.state.room.id} row={row} flashKey={board.changedAt[row.state.room.id]}
               title={t(L, `status.${row.state.task!.status}`)}
-              detail={checkInText(L, row)}
+              detail={checkInText(L, row.arrival, row.minutesToArrival, row.passed)}
               time={row.photos && `${row.photos.done}/${row.photos.total}`}
             />
           ))}
@@ -230,7 +226,7 @@ function Home({ L, now, board, worker }: { L: Locale; now: Date; board: LiveBoar
             <Row key={row.state.room.id} row={row} flashKey={board.changedAt[row.state.room.id]}
               title={row.state.task ? t(L, `status.${row.state.task.status}`) : t(L, 'worker.noTask')}
               detail={row.worker ? t(L, 'worker.assignee', { name: row.worker.name }) : t(L, 'worker.unassigned')}
-              time={row.arrival && t(L, 'worker.checkInAt', { time: formatClock(row.arrival.checkIn) })}
+              time={row.arrival && (row.passed ? t(L, 'common.minutesPast', { minutes: Math.abs(row.minutesToArrival!) }) : t(L, 'worker.checkInAt', { time: formatClock(row.arrival.checkIn) }))}
             />
           ))}
         </div>
@@ -250,7 +246,7 @@ function Row({ row, title, detail, time, flashKey }: { row: CleanerRow; title: s
         <span className="rp-finding__title">{title}</span>
         <span className={`rp-finding__detail${row.mine && urgent(row) && status !== 'submitted' && status !== 'approved' ? ` ${s.rowUrgent}` : ''}`}>{detail}</span>
       </span>
-      {time && <span className="rp-finding__time">{time}</span>}
+      {time && <span className={`rp-finding__time${row.passed ? ` ${s.rowUrgent}` : ''}`}>{time}</span>}
     </button>
   )
 }

@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from 'react'
 import { api } from '../../api/client.ts'
 import type { BoardEvent, CaptureVia, ChecklistItem, Locale, RoomState, ScanSource, Worker } from '../../api/types.ts'
 import { t } from '../../i18n/index.ts'
-import { minutesUntil, nextArrival, photoPairs, type PhotoPair } from '../../lib/rooms.ts'
+import { arrivalOf, isPassed, minutesUntil, photoPairs, type PhotoPair } from '../../lib/rooms.ts'
 import { formatClock } from '../../lib/time.ts'
 import type { LiveBoard } from '../../live/boardState.ts'
 import { Icon } from '../../ui/Icon.tsx'
@@ -15,6 +15,7 @@ import { Photo } from '../../ui/Photo.tsx'
 import s from './cleaner.module.css'
 import { failureText } from './failure.ts'
 import { captureVia, shrinkImage } from './photo.ts'
+import { checkInText } from './rooms.ts'
 
 /** 이 기기에서 고른 사진. 서버에 저장되기 전후로 화면에 먼저 보여 준다 */
 interface LocalShot {
@@ -47,7 +48,7 @@ export function RoomScreen({ L, now, board, state, worker, receive, autoStart, o
   // 재청소 요청을 받고 다시 시작하기 전에는 지금 사진이 곧 반려된 지난 사진이다
   const pairs = task ? photoPairs(task, template).map((p) => (task.status === 'redo' ? { item: p.item, previous: p.evidence ?? p.previous } : p)) : []
   const missing = pairs.filter((p) => !p.evidence).length
-  const arrival = nextArrival(state.reservations, now)
+  const arrival = arrivalOf(state, now)
   const minutesLeft = minutesUntil(arrival, now)
 
   const [busy, setBusy] = useState<'start' | 'submit'>()
@@ -139,7 +140,7 @@ export function RoomScreen({ L, now, board, state, worker, receive, autoStart, o
         <div className={s.roomMeta}>
           {task && <span className={`rp-badge rp-badge--${badgeTone(task.status)}`}>{t(L, `status.${task.status}`)}</span>}
           <span className={minutesLeft !== undefined && minutesLeft <= 90 && task?.status !== 'approved' ? s.rowUrgent : undefined}>
-            {arrival && minutesLeft !== undefined ? t(L, 'worker.checkInIn', { time: formatClock(arrival.checkIn), minutes: minutesLeft }) : t(L, 'worker.noCheckIn')}
+            {checkInText(L, arrival, minutesLeft, isPassed(arrival, now))}
           </span>
           {working && elapsed !== undefined && <span>{t(L, 'worker.elapsed', { minutes: elapsed })}</span>}
         </div>
