@@ -1,0 +1,70 @@
+// 청소자 화면: 내 객실/다른 객실 정렬, 지금 할 객실, 촬영 방식 판정.
+
+import assert from 'node:assert/strict'
+import { describe, it } from 'node:test'
+import { captureVia, LIVE_WINDOW_MS } from '../src/features/cleaner/photo.ts'
+import { cleanerBoard } from '../src/features/cleaner/rooms.ts'
+import { NOW, at, evidence, reservation, roomState, snapshot, task, template } from './fixtures.ts'
+
+const names = (rows: { state: { room: { name: string } } }[]) => rows.map((r) => r.state.room.name)
+const { workers, templates } = snapshot([])
+
+const rooms = [
+  roomState('301', { task: task({ id: 't-301', workerId: 'w-1', status: 'assigned' }), reservations: [reservation({ checkIn: at(300) })] }),
+  roomState('302', { task: task({ id: 't-302', workerId: 'w-1', status: 'redo' }), reservations: [reservation({ checkIn: at(60) })] }),
+  roomState('303', { task: task({ id: 't-303', workerId: 'w-1', status: 'approved' }) }),
+  roomState('304', { task: task({ id: 't-304', workerId: 'w-1', status: 'in_progress', evidence: [evidence('bed', -5), evidence('bath', -3)] }), reservations: [reservation({ checkIn: at(400) })] }),
+  roomState('305', { task: task({ id: 't-305', workerId: 'w-1', status: 'submitted' }), reservations: [reservation({ checkIn: at(30) })] }),
+  roomState('401', { task: task({ id: 't-401', workerId: 'w-2', status: 'in_progress' }), reservations: [reservation({ checkIn: at(45) })] }),
+  roomState('402', { reservations: [reservation({ checkIn: at(20) })] }),
+  roomState('403'),
+  roomState('404', { task: task({ id: 't-404', workerId: 'w-2', status: 'assigned' }), reservations: [reservation({ checkIn: at(-30) })] }),
+]
+const board = cleanerBoard({ now: NOW, rooms, workers, templates, workerId: 'w-1' })
+
+describe('cleanerBoard', () => {
+  it('내 객실: 하는 중 → 할 일(입실 가까운 순) → 끝낸 것', () => {
+    assert.deepEqual(names(board.mine), ['304', '302', '301', '305', '303'])
+  })
+  it('지금 할 객실은 하는 중인 객실, 남은 객실은 하는 중·재청소·시작 전', () => {
+    assert.equal(board.next?.state.room.name, '304')
+    assert.equal(board.left, 3)
+  })
+  it('하는 중이 없으면 입실이 가장 가까운 할 일 (재청소 포함)', () => {
+    const b = cleanerBoard({ now: NOW, rooms: rooms.filter((r) => r.room.name !== '304'), workers, templates, workerId: 'w-1' })
+    assert.equal(b.next?.state.room.name, '302')
+  })
+  it('다른 객실: 입실 가까운 순, 지난 입실과 입실 없는 객실은 뒤에 호실순', () => {
+    assert.deepEqual(names(board.others), ['402', '401', '403', '404'])
+  })
+  it('담당자와 사진 진행(이번 회차 항목 수 / 점검 항목 수)이 붙는다', () => {
+    const row = board.mine[0]
+    assert.equal(row.worker?.name, 'Nguyễn Linh')
+    assert.deepEqual(row.photos, { done: 2, total: template.items.length })
+    assert.equal(board.others.find((r) => r.state.room.name === '403')?.photos, undefined)
+    assert.equal(board.mine.find((r) => r.state.room.name === '302')?.photos, undefined) // 재청소: 지난 사진은 세지 않는다
+  })
+  it('내 객실이 없거나 다 끝냈으면 지금 할 객실이 없다', () => {
+    const b = cleanerBoard({ now: NOW, rooms, workers, templates, workerId: 'w-9' })
+    assert.deepEqual([b.mine.length, b.next, b.left], [0, undefined, 0])
+  })
+})
+
+describe('captureVia', () => {
+  const now = NOW.getTime()
+  it('앨범 버튼으로 고르면 앨범', () => {
+    assert.equal(captureVia('file', now, now), 'file')
+  })
+  it('카메라 버튼이고 방금 만든 파일이면 촬영', () => {
+    assert.equal(captureVia('live', now - 5_000, now), 'live')
+    assert.equal(captureVia('live', now - LIVE_WINDOW_MS, now), 'live')
+  })
+  it('카메라 버튼이어도 오래된 파일이면 앨범으로 본다 (파일 선택 창에서 고른 경우)', () => {
+    assert.equal(captureVia('live', now - LIVE_WINDOW_MS - 1, now), 'file')
+    assert.equal(captureVia('live', now - 3 * 24 * 3600_000, now), 'file')
+  })
+  it('파일 시각을 모르면 고른 버튼을 믿는다', () => {
+    assert.equal(captureVia('live', undefined, now), 'live')
+    assert.equal(captureVia('live', 0, now), 'live')
+  })
+})

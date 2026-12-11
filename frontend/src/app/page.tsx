@@ -13,7 +13,7 @@ export default function Home() {
       </div>
       <nav aria-label="데모 화면" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
         <Link href="/manager" className="rp-btn rp-btn--primary rp-btn--md">매니저 · 오늘 입실 관제</Link>
-        <span className="rp-btn rp-btn--secondary rp-btn--md" aria-disabled="true" style={{ color: 'var(--text-disabled)', cursor: 'default' }}>청소자 화면 (준비 중)</span>
+        <Link href="/cleaner" className="rp-btn rp-btn--secondary rp-btn--md">청소자 · 내 객실과 사진 (휴대폰)</Link>
       </nav>
     </main>
   )
