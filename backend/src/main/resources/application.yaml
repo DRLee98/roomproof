@@ -1,0 +1,26 @@
+spring:
+  application:
+    name: roomproof
+  jackson:
+    # 없는 값은 보내지 않는다(화면 타입의 선택 필드와 맞춘다)
+    default-property-inclusion: non_null
+  servlet:
+    multipart:
+      max-file-size: 10MB
+      max-request-size: 11MB
+  mvc:
+    problemdetails:
+      enabled: true
+  docker:
+    compose:
+      # bootRun을 멈춰도 DB 컨테이너는 남겨 둔다(데이터 유지, 다음 실행이 빠르다)
+      lifecycle-management: start-only
+
+server:
+  port: 8080
+
+roomproof:
+  # 웹소켓 연결과 API를 허용할 화면 주소. 배포할 때 환경 변수 ROOMPROOF_ALLOWED_ORIGINS로 바꾼다
+  allowed-origins: http://localhost:*,http://127.0.0.1:*
+  # 시각 규칙을 다시 판정하는 주기
+  findings-refresh-ms: 60000

@@ -1,0 +1,48 @@
+// 규칙 평가 입력, 규칙 묶음 실행, 규칙들이 공유하는 예약 조회 헬퍼.
+// 새 규칙은 파일을 추가하고 ALL에 넣으면 된다.
+package com.roomproof.domain.rules
+
+import com.roomproof.domain.ChecklistTemplate
+import com.roomproof.domain.CleaningTask
+import com.roomproof.domain.Finding
+import com.roomproof.domain.Reservation
+import com.roomproof.domain.Room
+import com.roomproof.domain.RuleConfig
+import com.roomproof.domain.TaskStatus
+import java.time.Instant
+
+data class EvalContext(
+    val now: Instant,
+    val room: Room,
+    val task: CleaningTask?, // 이 객실의 현재 청소 작업 (없으면 미배정)
+    val template: ChecklistTemplate?,
+    val reservations: List<Reservation>, // 이 객실의 예약
+    val config: RuleConfig,
+)
+
+fun interface Rule {
+    fun evaluate(ctx: EvalContext): List<Finding>
+}
+
+private val ALL: List<Rule> = listOf(ArrivalRisk, GuideNotSent, LateCheckout, EvidenceGaps, DurationOutlier)
+
+/** 한 객실(과 그 작업)에 모든 규칙을 적용해 심각도순으로 반환. 같은 심각도는 규칙 순서를 지킨다 */
+fun evaluateRoom(ctx: EvalContext): List<Finding> = ALL.flatMap { it.evaluate(ctx) }.sortedBy { it.severity.ordinal }
+
+/** now 이후 가장 먼저 입실하는 예약 */
+internal fun nextArrival(reservations: List<Reservation>, now: Instant): Reservation? =
+    reservations.filter { it.checkIn.isAfter(now) }.minByOrNull { it.checkIn }
+
+/** 주어진 예약 바로 앞에 입실한 예약 (직전 투숙). 그보다 오래된 예약은 보지 않는다 */
+internal fun previousStay(reservations: List<Reservation>, next: Reservation): Reservation? =
+    reservations.filter { it.id != next.id && next.checkIn.isAfter(it.checkIn) }.maxByOrNull { it.checkIn }
+
+/** 청소가 끝나 입실을 막지 않는 상태인지 (제출 또는 승인). 입실 위험 판정용 */
+internal fun isSubmitted(task: CleaningTask?): Boolean =
+    task?.status == TaskStatus.SUBMITTED || task?.status == TaskStatus.APPROVED
+
+/**
+ * 매니저 결정을 기다리는 작업인지 (제출됨). 증빙·소요 시간 규칙은 검토용 신호라 이때만 낸다.
+ * 승인하거나 재청소를 보내면 매니저가 이미 본 것이므로 신호를 거둔다(다시 제출하면 다시 판정).
+ */
+internal fun awaitingReview(task: CleaningTask?): Boolean = task?.status == TaskStatus.SUBMITTED
