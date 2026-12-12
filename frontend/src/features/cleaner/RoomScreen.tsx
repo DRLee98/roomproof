@@ -15,7 +15,7 @@ import { Photo } from '../../ui/Photo.tsx'
 import s from './cleaner.module.css'
 import { failureText } from './failure.ts'
 import { captureVia, shrinkImage } from './photo.ts'
-import { checkInText, photoProgress } from './rooms.ts'
+import { checkInText, photoProgress, unsentRoom } from './rooms.ts'
 
 /** 이 기기에서 고른 사진. 서버에 저장되기 전후로 화면에 먼저 보여 준다 */
 interface LocalShot {
@@ -27,6 +27,9 @@ interface LocalShot {
 }
 
 type Notice = { kind: 'error' | 'done'; text: string }
+
+/** 시작 전에 확인할 것: 직전 손님이 아직 있을 수 있음, 사진은 다 찍고 안 보낸 다른 객실 */
+type StartAsk = 'guest' | 'unsent'
 
 interface Props {
   L: Locale
@@ -55,22 +58,28 @@ export function RoomScreen({ L, now, board, state, worker, receive, autoStart, o
   const minutesLeft = minutesUntil(arrival, now)
   // 직전 손님 퇴실 기록이 없는 시작 전 객실: 막지는 않고(기록이 늦게 들어올 수 있어서), 시작 전에 한 번 확인한다
   const stayingGuest = mine && task?.status === 'assigned' ? notCheckedOut(state, now) : undefined
+  // 사진은 다 찍고 안 보낸 내 다른 객실: 이 객실을 시작하기 전에 먼저 보낼지 묻는다
+  const unsent = mine && (task?.status === 'assigned' || task?.status === 'redo') ? unsentRoom(board.snapshot, worker.id, room.id) : undefined
+  const startAsks: StartAsk[] = [...(stayingGuest ? ['guest' as const] : []), ...(unsent ? ['unsent' as const] : [])]
 
   const [busy, setBusy] = useState<'start' | 'submit'>()
   const [notice, setNotice] = useState<Notice>()
   const [confirming, setConfirming] = useState(false)
-  const [confirmingStart, setConfirmingStart] = useState(false)
+  const [asking, setAsking] = useState<{ ask: StartAsk; source: ScanSource; answered: StartAsk[] }>()
   const [shots, setShots] = useState<Record<string, LocalShot>>({})
   const queue = useRef<Promise<void>>(Promise.resolve())
   const urls = useRef<string[]>([])
   useEffect(() => () => urls.current.forEach((u) => URL.revokeObjectURL(u)), [])
 
-  const start = async (source: ScanSource, checked = false) => {
-    if (stayingGuest && !checked) return setConfirmingStart(true)
-    setConfirmingStart(false)
+  /** 시작 전에 물을 것(직전 손님, 안 보낸 객실)을 하나씩 묻고, 다 답하면 시작한다. sendFirst면 안 보낸 객실을 먼저 보낸다 */
+  const start = async (source: ScanSource, answered: StartAsk[] = [], sendFirst = false) => {
+    const ask = startAsks.find((a) => !answered.includes(a))
+    if (ask) return setAsking({ ask, source, answered })
+    setAsking(undefined)
     setBusy('start')
     setNotice(undefined)
     try {
+      if (sendFirst && unsent?.task) receive(await api.submit(unsent.task.id, worker.id))
       receive(await api.scan(room.id, worker.id, source))
     } catch (error) {
       setNotice({ kind: 'error', text: failureText(L, error) })
@@ -186,13 +195,25 @@ export function RoomScreen({ L, now, board, state, worker, receive, autoStart, o
 
       {canStart && (
         <div className={s.section}>
-          {confirmingStart ? (
+          {asking?.ask === 'guest' ? (
             <>
               <span className={s.footRow} role="alert" style={{ color: 'var(--warning-text)' }}>{t(L, 'worker.notCheckedOutConfirm')}</span>
               <div className={s.footButtons}>
-                <button type="button" className={`rp-btn rp-btn--secondary ${s.bigBtn}`} onClick={() => setConfirmingStart(false)}>{t(L, 'common.cancel')}</button>
-                <button type="button" className={`rp-btn rp-btn--primary ${s.bigBtn}`} disabled={busy === 'start'} onClick={() => void start('qr', true)}>
+                <button type="button" className={`rp-btn rp-btn--secondary ${s.bigBtn}`} onClick={() => setAsking(undefined)}>{t(L, 'common.cancel')}</button>
+                <button type="button" className={`rp-btn rp-btn--primary ${s.bigBtn}`} disabled={busy === 'start'} onClick={() => void start(asking.source, [...asking.answered, 'guest'])}>
                   {busy === 'start' ? t(L, 'worker.starting') : t(L, 'worker.startAnyway')}
+                </button>
+              </div>
+            </>
+          ) : asking?.ask === 'unsent' && unsent ? (
+            <>
+              <span className={s.footRow} role="alert" style={{ color: 'var(--warning-text)' }}>{t(L, 'worker.unsentConfirm', { room: unsent.room.name })}</span>
+              <div className={s.footButtons}>
+                <button type="button" className={`rp-btn rp-btn--secondary ${s.bigBtn}`} disabled={busy === 'start'} onClick={() => void start(asking.source, [...asking.answered, 'unsent'])}>
+                  {t(L, 'worker.startWithoutSending')}
+                </button>
+                <button type="button" className={`rp-btn rp-btn--primary ${s.bigBtn}`} disabled={busy === 'start'} onClick={() => void start(asking.source, [...asking.answered, 'unsent'], true)}>
+                  {busy === 'start' ? t(L, 'worker.starting') : t(L, 'worker.sendAndStart', { room: unsent.room.name })}
                 </button>
               </div>
             </>

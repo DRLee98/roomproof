@@ -59,6 +59,11 @@ export interface PhotoPair {
   kept: boolean // 재청소에서 다시 하지 않는 항목. 지난 회차 사진(previous)을 그대로 쓴다
 }
 
+/** 이번 회차에 찍을 사진을 다 찍었다. 재청소에서 그대로 쓰는 항목은 찍은 것으로 본다 */
+export function photosComplete(pairs: readonly PhotoPair[]): boolean {
+  return pairs.length > 0 && pairs.every((p) => p.kept || p.evidence)
+}
+
 /** 점검 항목마다 기준 사진과 이번 회차 사진을 짝짓는다. 항목은 작업에 고정된 점검표, 없으면 현재 템플릿 */
 export function photoPairs(task: CleaningTask, template?: ChecklistTemplate): PhotoPair[] {
   const items = task.checklist?.items ?? template?.items ?? []

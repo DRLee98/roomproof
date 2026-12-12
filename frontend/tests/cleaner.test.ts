@@ -4,8 +4,8 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { describe, it } from 'node:test'
 import { captureVia, LIVE_WINDOW_MS } from '../src/features/cleaner/photo.ts'
-import { checkInText, cleanerBoard, photoProgress } from '../src/features/cleaner/rooms.ts'
-import { photoPairs } from '../src/lib/rooms.ts'
+import { checkInText, cleanerBoard, photoProgress, unsentRoom } from '../src/features/cleaner/rooms.ts'
+import { photoPairs, photosComplete } from '../src/lib/rooms.ts'
 import { NOW, at, evidence, finding, reservation, roomState, snapshot, task, template } from './fixtures.ts'
 
 const names = (rows: { state: { room: { name: string } } }[]) => rows.map((r) => r.state.room.name)
@@ -170,5 +170,24 @@ describe('부분 재청소 진행률', () => {
   it('처음 청소는 점검표 전체를 센다', () => {
     const t = task({ status: 'in_progress', scan: { source: 'qr', startedAt: at(-30) }, evidence: [evidence('bed', -10)] })
     assert.deepEqual(photoProgress(photoPairs(t, template)), { done: 1, total: 4 })
+  })
+})
+
+describe('다 찍고 안 보낸 객실', () => {
+  const all = (minutes: number) => ['bed', 'bath', 'towel', 'floor'].map((id) => evidence(id, minutes))
+  const doneRoom = roomState('501', { task: task({ id: 't-501', workerId: 'w-1', status: 'in_progress', evidence: all(-5) }) })
+  const halfRoom = roomState('502', { task: task({ id: 't-502', workerId: 'w-1', status: 'in_progress', evidence: [evidence('bed', -5)] }) })
+  const otherDone = roomState('503', { task: task({ id: 't-503', workerId: 'w-2', status: 'in_progress', evidence: all(-5) }) })
+  it('사진이 다 있으면 다 찍은 것, 하나라도 비면 아니다', () => {
+    assert.equal(photosComplete(photoPairs(doneRoom.task!, template)), true)
+    assert.equal(photosComplete(photoPairs(halfRoom.task!, template)), false)
+    assert.equal(photosComplete([]), false)
+  })
+  it('내가 하는 중이고 다 찍은 다른 객실만 찾는다', () => {
+    const snap = { rooms: [halfRoom, otherDone, doneRoom], templates }
+    assert.equal(unsentRoom(snap, 'w-1', 'r-301')?.room.name, '501')
+    assert.equal(unsentRoom(snap, 'w-1', 'r-501'), undefined) // 지금 연 객실은 빼고
+    assert.equal(unsentRoom(snap, 'w-2', 'r-301')?.room.name, '503')
+    assert.equal(unsentRoom({ rooms: [halfRoom], templates }, 'w-1', 'r-301'), undefined)
   })
 })

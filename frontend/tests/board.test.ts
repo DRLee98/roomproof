@@ -2,7 +2,7 @@
 
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import { actionKey, buildBoard, guidePending, photoPairs, summarizeTask } from '../src/features/manager/board.ts'
+import { actionKey, actionKeys, buildBoard, guidePending, photoPairs, summarizeTask } from '../src/features/manager/board.ts'
 import { minutesUntil, redoItemIds } from '../src/lib/rooms.ts'
 import { NOW, at, evidence, finding, reservation, roomState, snapshot, task, template } from './fixtures.ts'
 
@@ -189,5 +189,23 @@ describe('guidePending', () => {
   it('안내를 보내 경보가 사라지면 띠에서도 빠진다', () => {
     const sent = rooms.map((r) => (r.room.name === '304' ? { ...r, findings: [] } : r))
     assert.deepEqual(guidePending(buildBoard({ now: NOW, rooms: sent, templates: snapshot([]).templates, workers: snapshot([]).workers })), [])
+  })
+})
+
+describe('actionKeys (객실 하나의 할 일 문구들)', () => {
+  const all = ['bed', 'bath', 'towel', 'floor'].map((id) => evidence(id, -5))
+  const risk = finding({ ruleId: 'arrival-risk' })
+  const overdue = finding({ ruleId: 'arrival-overdue', reasonKey: 'finding.arrivalOverdue' })
+  it('하는 중인데 사진을 다 찍었으면 입실 경보의 할 일은 "제출만 하면 된다"', () => {
+    const row = { task: task({ status: 'in_progress', evidence: all }), findings: [risk], template }
+    assert.deepEqual(actionKeys(row), ['action.submitOnly'])
+  })
+  it('사진이 비었으면 원래 할 일 그대로', () => {
+    const row = { task: task({ status: 'in_progress', evidence: all.slice(0, 2) }), findings: [risk], template }
+    assert.deepEqual(actionKeys(row), [actionKey(risk)])
+  })
+  it('같은 문구는 한 번만 보여 준다', () => {
+    const row = { task: task({ status: 'in_progress', evidence: all }), findings: [risk, overdue], template }
+    assert.deepEqual(actionKeys(row), ['action.submitOnly', undefined])
   })
 })

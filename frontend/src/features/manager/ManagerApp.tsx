@@ -10,7 +10,7 @@ import { formatClock } from '../../lib/time.ts'
 import { serverNow, type LiveBoard } from '../../live/boardState.ts'
 import { useLiveBoard, type Connection } from '../../live/useLiveBoard.ts'
 import { Icon } from '../../ui/Icon.tsx'
-import { actionKey, buildBoard, guidePending, photoPairs, summarizeTask, type BoardRow } from './board.ts'
+import { actionKeys, buildBoard, guidePending, photoPairs, summarizeTask, type BoardRow } from './board.ts'
 import s from './manager.module.css'
 import { Photo } from '../../ui/Photo.tsx'
 import { BoardSkeleton, DurationBar, ListRow } from './parts.tsx'
@@ -322,6 +322,7 @@ function Detail({ row, now, live, receive }: { row: BoardRow; now: Date; live: L
   const toggleItem = (id: string) => setItems((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]))
 
   const decidable = canApprove || canRequestRedo
+  const actions = actionKeys(row) // 같은 할 일은 한 번만
 
   return (
     <section id="detail" className={s.detail} aria-labelledby="detail-title">
@@ -347,7 +348,7 @@ function Detail({ row, now, live, receive }: { row: BoardRow; now: Date; live: L
       <div className={s.detailBody}>
         {findings.length > 0 && (
           <ul className={s.findings}>
-            {findings.map((f, i) => (
+            {findings.map((f, i) => ({ f, action: actions[i] })).map(({ f, action }, i) => (
               <li key={`${f.ruleId}-${i}`} className={s.findingItem}>
                 <span className={`${s.findingDot} ${s[`dot_${f.severity}`]}`} aria-hidden="true" />
                 <span className={s.findingText}>
@@ -355,7 +356,7 @@ function Detail({ row, now, live, receive }: { row: BoardRow; now: Date; live: L
                     <span className="visually-hidden">{t(L, `severity.${f.severity}`)} · </span>
                     {t(L, `rule.${f.ruleId}`)} · <span style={{ fontWeight: 400 }}>{t(L, f.reasonKey, f.params)}</span>
                   </span>
-                  <span className={`body-md ${s.action}`}>{t(L, 'manager.whatToDo')}: {t(L, actionKey(f))}</span>
+                  {action && <span className={`body-md ${s.action}`}>{t(L, 'manager.whatToDo')}: {t(L, action)}</span>}
                 </span>
               </li>
             ))}

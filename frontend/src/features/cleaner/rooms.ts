@@ -2,9 +2,9 @@
 // 내 일을 끝낸 사람이 입실이 급한 객실을 알아보고 매니저에게 도울 수 있다고 알리게 하기 위해서다(담당은 바꿀 수 없다).
 // React 없이 순수 함수로 두어 node:test로 정렬을 확인한다.
 
-import type { ChecklistTemplate, Locale, Reservation, RoomState, TaskStatus, Worker } from '../../api/types.ts'
+import type { BoardSnapshot, ChecklistTemplate, Locale, Reservation, RoomState, TaskStatus, Worker } from '../../api/types.ts'
 import { t } from '../../i18n/index.ts'
-import { arrivalOf, isPassed, minutesUntil, notCheckedOut, photoPairs, type PhotoPair } from '../../lib/rooms.ts'
+import { arrivalOf, isPassed, minutesUntil, notCheckedOut, photoPairs, photosComplete, type PhotoPair } from '../../lib/rooms.ts'
 import { formatClock } from '../../lib/time.ts'
 
 export interface CleanerRow {
@@ -73,6 +73,17 @@ export function cleanerBoard(input: { now: Date; rooms: RoomState[]; workers: Wo
 export function photoProgress(pairs: readonly PhotoPair[]): { done: number; total: number } {
   const todo = pairs.filter((p) => !p.kept)
   return { done: todo.filter((p) => p.evidence).length, total: todo.length }
+}
+
+/**
+ * 사진은 다 찍었는데 아직 안 보낸 내 객실(지금 여는 객실 말고). 다른 객실을 시작하기 전에 한 번 묻는다.
+ * 보내지 않으면 매니저 목록에는 "아직 청소 제출 없음"으로만 남아 입실이 늦어진다(인물 테스트 M4)
+ */
+export function unsentRoom(snapshot: Pick<BoardSnapshot, 'rooms' | 'templates'>, workerId: string, exceptRoomId: string): RoomState | undefined {
+  return snapshot.rooms.find(({ room, task }) => {
+    if (!task || task.workerId !== workerId || room.id === exceptRoomId || task.status !== 'in_progress') return false
+    return photosComplete(photoPairs(task, snapshot.templates.find((tpl) => tpl.roomType === room.type)))
+  })
 }
 
 /** 입실 안내 문구: "14:20 입실까지 30분", 지났으면 "14:20 입실 · 20분 지남" */

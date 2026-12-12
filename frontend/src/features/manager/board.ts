@@ -3,7 +3,7 @@
 
 import type { ChecklistTemplate, CleaningTask, Finding, Reservation, Room, RoomState, Severity, Worker } from '../../api/types.ts'
 import { hasMessage } from '../../i18n/index.ts'
-import { arrivalOf, isPassed, minutesUntil, previousStay } from '../../lib/rooms.ts'
+import { arrivalOf, isPassed, minutesUntil, photoPairs, photosComplete, previousStay } from '../../lib/rooms.ts'
 
 export { photoPairs, type PhotoPair } from '../../lib/rooms.ts'
 
@@ -54,6 +54,25 @@ const byArrival = (a: BoardRow, b: BoardRow) => (a.arrival ? ms(a.arrival.checkI
 export function actionKey(f: Pick<Finding, 'ruleId' | 'reasonKey'>): string {
   const specific = `action.${f.reasonKey}`
   return hasMessage(specific) ? specific : `action.${f.ruleId}`
+}
+
+/** 사진을 다 찍고 제출만 남았을 때 바꿔 보여 줄 할 일. 담당자를 붙이거나 서두르게 할 일이 아니다(인물 테스트 M4) */
+const SUBMIT_ONLY_RULES = new Set(['arrival-risk', 'arrival-overdue'])
+
+/**
+ * 판정마다 보여 줄 "할 일" 문구 키. 앞 판정과 같은 문구면 undefined라 한 번만 보인다.
+ * 청소 중인데 사진을 다 찍었으면 입실 위험·지연의 할 일은 "제출만 남음"으로 바꾼다.
+ */
+export function actionKeys(row: Pick<BoardRow, 'task' | 'findings' | 'template'>): (string | undefined)[] {
+  const { task } = row
+  const submitOnly = task?.status === 'in_progress' && photosComplete(photoPairs(task, row.template))
+  const seen = new Set<string>()
+  return row.findings.map((f) => {
+    const key = submitOnly && SUBMIT_ONLY_RULES.has(f.ruleId) ? 'action.submitOnly' : actionKey(f)
+    if (seen.has(key)) return undefined
+    seen.add(key)
+    return key
+  })
 }
 
 export function buildRow(input: BoardInput, state: RoomState): BoardRow {
