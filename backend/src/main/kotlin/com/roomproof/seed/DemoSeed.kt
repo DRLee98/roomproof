@@ -151,7 +151,7 @@ private val PLAN: Map<String, RoomPlan> = linkedMapOf(
     ),
     // 정상 승인, 오늘 입실 없음
     "501" to RoomPlan(Previous(-300, -310), task = TaskPlan("w-linh", TaskStatus.APPROVED, -280, -230, spread(-280))),
-    // 몰아찍기: 35분 청소했지만 사진 4장을 마지막 1분 남짓에
+    // 청소를 마치고 사진 4장을 마지막 1분 남짓에 한꺼번에 찍음: 정상이라 판정 없음, 검토 대기
     "502" to RoomPlan(
         Previous(-200, -205), Next(230),
         task = TaskPlan(

@@ -148,7 +148,6 @@ describe('규칙 결과 번역 (서버 판정 → t)', () => {
     { ruleId: 'late-checkout', severity: 'warn', reasonKey: 'finding.lateCheckout', params: { overdueMinutes: 160, minutesUntilNext: 45 } },
     { ruleId: 'evidence-gaps', severity: 'warn', reasonKey: 'finding.evidenceMissing', params: { count: 1, version: 3 } },
     { ruleId: 'evidence-gaps', severity: 'warn', reasonKey: 'finding.evidenceFile', params: { count: 1 } },
-    { ruleId: 'evidence-gaps', severity: 'warn', reasonKey: 'finding.evidenceBurst', params: { count: 3 } },
     { ruleId: 'too-fast', severity: 'warn', reasonKey: 'finding.tooFast', params: { minutes: 14, baseline: 40 } },
     { ruleId: 'too-slow', severity: 'info', reasonKey: 'finding.tooSlow', params: { minutes: 75, baseline: 30 } },
   ]

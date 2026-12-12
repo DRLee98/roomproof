@@ -51,7 +51,7 @@
                  → POST /api/tasks/{id}/evidence (multipart) → 서버: 사진 저장 + addEvidence(진행 중, 점검표 항목만)
                  → 이벤트 → 서버 사진이 이 기기 사진 위로 나타남
 제출             빠진 사진이 있으면 "빠진 사진: N장. 그래도 보낼까요?" → POST /submit {workerId}
-                 → status=submitted, scan.endedAt → 매니저 화면에 판정(누락·앨범·몰아찍기·소요 시간)이 뜸
+                 → status=submitted, scan.endedAt → 매니저 화면에 판정(누락·앨범·소요 시간)이 뜸
 재청소 받음      매니저가 보낸 이벤트로 바로 바뀜: 사유를 내 언어로(t(내 언어, 'redo.'+reason)), 메모, 지난 사진
                  → 다시 QR → 새 회차
 ```

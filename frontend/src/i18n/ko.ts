@@ -44,7 +44,6 @@ export const ko = {
   'finding.lateCheckout': '퇴실 {overdueMinutes:duration} 지연, 다음 입실까지 {minutesUntilNext:duration}',
   'finding.evidenceMissing': '빠진 항목 사진: {count}장',
   'finding.evidenceFile': '앨범에서 올린 사진: {count}장',
-  'finding.evidenceBurst': '짧은 시간에 몰아 찍은 사진: {count}장',
   'finding.tooFast': '{minutes:duration} 걸림 · 기준 {baseline:duration}',
   'finding.tooSlow': '{minutes:duration} 걸림 · 기준 {baseline:duration}',
   'finding.checklistVersion': '점검표 v{version} 기준',

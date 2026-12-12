@@ -38,7 +38,6 @@ export const en: Messages = {
   'finding.lateCheckout': 'Checkout {overdueMinutes:duration} late, next check-in in {minutesUntilNext:duration}',
   'finding.evidenceMissing': 'Item photos missing: {count}',
   'finding.evidenceFile': 'Photos uploaded from gallery: {count}',
-  'finding.evidenceBurst': 'Photos taken in a short burst: {count}',
   'finding.tooFast': 'Took {minutes:duration} · baseline {baseline:duration}',
   'finding.tooSlow': 'Took {minutes:duration} · baseline {baseline:duration}',
   'finding.checklistVersion': 'Per checklist v{version}',

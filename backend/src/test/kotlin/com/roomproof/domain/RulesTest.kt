@@ -271,9 +271,9 @@ class RulesTest {
         }
 
         @Test
-        fun `사진이 2분 안에 몰려 있으면 몰아찍기 신호`() {
+        fun `작업을 마치고 2분 안에 한꺼번에 찍어도 신호 없음`() {
             val ev = listOf(evidence("bed", -1.5), evidence("bath", -1.0), evidence("trash", -0.5))
-            assertEquals(listOf("finding.evidenceBurst"), EvidenceGaps.evaluate(ctx(task(evidence = ev))).map { it.reasonKey })
+            assertEquals(0, EvidenceGaps.evaluate(ctx(task(evidence = ev))).size)
         }
 
         @Test

@@ -39,7 +39,6 @@ export const vi: Messages = {
   'finding.lateCheckout': 'Trả phòng trễ {overdueMinutes:duration}, còn {minutesUntilNext:duration} đến lượt nhận phòng tiếp theo',
   'finding.evidenceMissing': 'Ảnh hạng mục còn thiếu: {count}',
   'finding.evidenceFile': 'Ảnh tải lên từ thư viện: {count}',
-  'finding.evidenceBurst': 'Ảnh chụp dồn trong thời gian ngắn: {count}',
   'finding.tooFast': 'Mất {minutes:duration} · chuẩn {baseline:duration}',
   'finding.tooSlow': 'Mất {minutes:duration} · chuẩn {baseline:duration}',
   'finding.checklistVersion': 'Theo danh sách v{version}',

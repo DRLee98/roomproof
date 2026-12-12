@@ -21,7 +21,6 @@ class DemoSeedTest {
         "401" to listOf("finding.tooSlow"),
         "402" to listOf("finding.lateCheckout"),
         "403" to listOf("finding.evidenceFile", "finding.evidenceMissing"),
-        "502" to listOf("finding.evidenceBurst"),
         "503" to listOf("finding.tooFast"),
         "504" to listOf("finding.arrivalOverdue"),
     )

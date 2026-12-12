@@ -161,6 +161,6 @@ describe('actionKey (할 일 문구)', () => {
   it('이유별 할 일이 있으면 그것, 없으면 규칙의 할 일', () => {
     assert.equal(actionKey({ ruleId: 'arrival-overdue', reasonKey: 'finding.arrivalOverdueReview' }), 'action.finding.arrivalOverdueReview')
     assert.equal(actionKey({ ruleId: 'arrival-overdue', reasonKey: 'finding.arrivalOverdue' }), 'action.arrival-overdue')
-    assert.equal(actionKey({ ruleId: 'evidence-gaps', reasonKey: 'finding.evidenceBurst' }), 'action.evidence-gaps')
+    assert.equal(actionKey({ ruleId: 'evidence-gaps', reasonKey: 'finding.evidenceFile' }), 'action.evidence-gaps')
   })
 })

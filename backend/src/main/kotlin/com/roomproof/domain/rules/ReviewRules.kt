@@ -4,18 +4,17 @@ package com.roomproof.domain.rules
 
 import com.roomproof.domain.CleaningTask
 import com.roomproof.domain.CaptureVia
-import com.roomproof.domain.Evidence
 import com.roomproof.domain.Finding
 import com.roomproof.domain.RuleId
 import com.roomproof.domain.Severity
 import com.roomproof.domain.checklistItems
 import com.roomproof.domain.durationRatio
-import com.roomproof.domain.minutesBetween
 import com.roomproof.domain.taskDurationMinutes
 import kotlin.math.roundToInt
 
 /**
- * 증빙 사진 문제: 항목 누락, 파일 업로드, 몰아찍기. 이번 회차 사진만 본다.
+ * 증빙 사진 문제: 항목 누락, 파일 업로드. 이번 회차 사진만 본다.
+ * 짧은 시간에 몰아 찍은 사진은 신호로 쓰지 않는다. 작업을 다 마치고 한 번에 찍는 것도 정상이기 때문이다.
  * 누락은 작업을 시작할 때 고정한 점검표로 판정한다. 고정본이 없는 예전 작업만 현재 템플릿을 쓴다.
  */
 object EvidenceGaps : Rule {
@@ -38,16 +37,7 @@ object EvidenceGaps : Rule {
 
         val fromFile = evidence.count { it.capturedVia == CaptureVia.FILE }
         if (fromFile > 0) results += finding(ctx, task, "finding.evidenceFile", mapOf("count" to fromFile))
-
-        if (isBurst(evidence, ctx)) results += finding(ctx, task, "finding.evidenceBurst", mapOf("count" to evidence.size))
         return results
-    }
-
-    /** 첫 사진부터 마지막 사진까지 걸린 시간이 너무 짧으면 몰아찍기 의심 */
-    private fun isBurst(evidence: List<Evidence>, ctx: EvalContext): Boolean {
-        if (evidence.size < ctx.config.minEvidenceCountForSpan) return false
-        val times = evidence.map { it.capturedAt }
-        return minutesBetween(times.min(), times.max()) < ctx.config.minEvidenceSpanMinutes
     }
 
     private fun finding(ctx: EvalContext, task: CleaningTask, reasonKey: String, params: Map<String, Any>) =

@@ -11,8 +11,6 @@ data class RuleConfig(
     val guideAlertGraceMinutes: Long, // 안내 미발송 경보를 체크인 시각 이후 이 시간까지만 유지
     val tooFastRatio: Double, // 기준 대비 이 비율 미만이면 너무 빠름
     val tooSlowRatio: Double, // 기준 대비 이 비율 초과면 너무 느림
-    val minEvidenceSpanMinutes: Double, // 사진 촬영이 이 시간 안에 몰려 있으면 몰아찍기 의심
-    val minEvidenceCountForSpan: Int, // 몰아찍기 판단에 필요한 최소 사진 수
 ) {
     fun baselineOf(type: RoomType): Int = baselineMinutes.getValue(type)
 
@@ -25,8 +23,6 @@ data class RuleConfig(
             guideAlertGraceMinutes = 360,
             tooFastRatio = 0.5,
             tooSlowRatio = 2.0,
-            minEvidenceSpanMinutes = 2.0,
-            minEvidenceCountForSpan = 3,
         )
     }
 }
