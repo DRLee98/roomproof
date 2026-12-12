@@ -1,6 +1,7 @@
-// 청소자 화면: 내 객실/다른 객실 정렬, 지금 할 객실, 촬영 방식 판정.
+// 청소자 화면: 내 객실/다른 객실 정렬, 지금 할 객실, 촬영 방식 판정, 카메라만 쓰는 사진 입력.
 
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { describe, it } from 'node:test'
 import { captureVia, LIVE_WINDOW_MS } from '../src/features/cleaner/photo.ts'
 import { checkInText, cleanerBoard } from '../src/features/cleaner/rooms.ts'
@@ -134,19 +135,25 @@ describe('직전 손님 퇴실 기록이 없는 객실', () => {
 
 describe('captureVia', () => {
   const now = NOW.getTime()
-  it('앨범 버튼으로 고르면 앨범', () => {
-    assert.equal(captureVia('file', now, now), 'file')
+  it('방금 만든 파일이면 촬영', () => {
+    assert.equal(captureVia(now - 5_000, now), 'live')
+    assert.equal(captureVia(now - LIVE_WINDOW_MS, now), 'live')
   })
-  it('카메라 버튼이고 방금 만든 파일이면 촬영', () => {
-    assert.equal(captureVia('live', now - 5_000, now), 'live')
-    assert.equal(captureVia('live', now - LIVE_WINDOW_MS, now), 'live')
+  it('오래된 파일이면 앨범으로 본다 (카메라 대신 파일 선택 창이 열린 경우)', () => {
+    assert.equal(captureVia(now - LIVE_WINDOW_MS - 1, now), 'file')
+    assert.equal(captureVia(now - 3 * 24 * 3600_000, now), 'file')
   })
-  it('카메라 버튼이어도 오래된 파일이면 앨범으로 본다 (파일 선택 창에서 고른 경우)', () => {
-    assert.equal(captureVia('live', now - LIVE_WINDOW_MS - 1, now), 'file')
-    assert.equal(captureVia('live', now - 3 * 24 * 3600_000, now), 'file')
+  it('파일 시각을 모르면 방금 찍은 것으로 본다', () => {
+    assert.equal(captureVia(undefined, now), 'live')
+    assert.equal(captureVia(0, now), 'live')
   })
-  it('파일 시각을 모르면 고른 버튼을 믿는다', () => {
-    assert.equal(captureVia('live', undefined, now), 'live')
-    assert.equal(captureVia('live', 0, now), 'live')
+})
+
+describe('청소자 사진 입력', () => {
+  it('카메라로 찍는 입력 하나만 있고 앨범 버튼은 없다', () => {
+    const src = readFileSync(new URL('../src/features/cleaner/RoomScreen.tsx', import.meta.url), 'utf8')
+    const inputs = src.match(/<input type="file"[^>]*>/g) ?? []
+    assert.equal(inputs.length, 1)
+    assert.match(inputs[0], /capture="environment"/)
   })
 })

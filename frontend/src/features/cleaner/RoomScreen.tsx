@@ -99,11 +99,11 @@ export function RoomScreen({ L, now, board, state, worker, receive, autoStart, o
     })
   }
 
-  const pick = async (item: ChecklistItem, file: File | undefined, chosen: CaptureVia) => {
+  const pick = async (item: ChecklistItem, file: File | undefined) => {
     if (!file) return
     setNotice(undefined)
     setConfirming(false)
-    const via = captureVia(chosen, file.lastModified, Date.now())
+    const via = captureVia(file.lastModified, Date.now())
     const blob = await shrinkImage(file)
     const shot: LocalShot = { round: task?.scan?.startedAt, url: URL.createObjectURL(blob), blob, via, status: 'uploading' }
     urls.current.push(shot.url)
@@ -207,7 +207,7 @@ export function RoomScreen({ L, now, board, state, worker, receive, autoStart, o
         <div className={s.items}>
           {pairs.map((pair) => (
             <ItemCard key={pair.item.id} L={L} pair={pair} shot={shotOf(pair.item.id)} working={!!working}
-              onPick={(file, chosen) => void pick(pair.item, file, chosen)}
+              onPick={(file) => void pick(pair.item, file)}
               onRetry={() => { const shot = shots[pair.item.id]; if (shot) { setShots((p) => ({ ...p, [pair.item.id]: { ...shot, status: 'uploading' } })); send(pair.item.id, { ...shot, status: 'uploading' }) } }}
             />
           ))}
@@ -255,7 +255,7 @@ interface ItemCardProps {
   pair: PhotoPair
   shot?: LocalShot
   working: boolean
-  onPick(file: File | undefined, chosen: CaptureVia): void
+  onPick(file: File | undefined): void
   onRetry(): void
 }
 
@@ -284,12 +284,7 @@ function ItemCard({ L, pair, shot, working, onPick, onRetry }: ItemCardProps) {
           <label className={`rp-btn rp-btn--${has ? 'secondary' : 'primary'} rp-btn--md ${s.fileBtn}`}>
             <Icon name="camera" size={18} /> {has ? t(L, 'worker.retake') : t(L, 'worker.takePhoto')}
             <input type="file" accept="image/*" capture="environment" disabled={shot?.status === 'uploading'}
-              onChange={(e) => { onPick(e.target.files?.[0], 'live'); e.target.value = '' }} />
-          </label>
-          <label className={`rp-btn rp-btn--quiet rp-btn--md ${s.fileBtn}`} style={{ flex: '0 0 auto' }}>
-            <Icon name="image" size={18} /> {t(L, 'worker.fromAlbum')}
-            <input type="file" accept="image/*" disabled={shot?.status === 'uploading'}
-              onChange={(e) => { onPick(e.target.files?.[0], 'file'); e.target.value = '' }} />
+              onChange={(e) => { onPick(e.target.files?.[0]); e.target.value = '' }} />
           </label>
         </div>
       )}

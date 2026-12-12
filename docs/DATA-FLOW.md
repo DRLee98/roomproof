@@ -46,7 +46,7 @@
                      redo     → 새 회차: startedAt 새로, 고정본 유지, 지난 사진은 current=false
                      submitted/approved → already-submitted 거절
                  → 이벤트로 화면 반영 → 주소에서 src 지움(replaceState)
-항목 촬영        카메라 버튼(capture) 또는 앨범 버튼 → captureVia(버튼, 파일 시각) → 긴 변 1600px JPEG로 줄임
+항목 촬영        카메라 버튼(capture, 앨범 버튼 없음) → captureVia(파일 시각: 2분 넘으면 file) → 긴 변 1600px JPEG로 줄임
                  → 이 기기 사진을 먼저 보여 줌(올리는 중) → 올리기 줄에 넣음(한 번에 하나)
                  → POST /api/tasks/{id}/evidence (multipart) → 서버: 사진 저장 + addEvidence(진행 중, 점검표 항목만)
                  → 이벤트 → 서버 사진이 이 기기 사진 위로 나타남

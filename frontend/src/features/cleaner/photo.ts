@@ -2,17 +2,17 @@
 
 import type { CaptureVia } from '../../api/types.ts'
 
-/** "찍기"로 고른 파일이 이보다 오래전에 만들어졌으면 방금 찍은 사진이 아니라고 본다 */
+/** 고른 파일이 이보다 오래전에 만들어졌으면 방금 찍은 사진이 아니라고 본다 */
 export const LIVE_WINDOW_MS = 2 * 60_000
 
 /**
- * 촬영 방식. 앨범 버튼이면 앨범. 카메라 버튼이어도 파일이 오래됐으면 앨범으로 본다
+ * 촬영 방식. 화면에는 카메라 버튼만 있지만 웹은 앨범을 완전히 막지 못한다
  * (데스크톱이나 일부 기기는 카메라 대신 파일 선택 창을 연다).
+ * 그래서 파일이 오래됐으면 앨범에서 고른 사진으로 본다.
  * 위조를 막는 장치가 아니라 매니저에게 "확인해 볼 사진"을 알려 주는 신호다.
  */
-export function captureVia(chosen: CaptureVia, lastModifiedMs: number | undefined, nowMs: number): CaptureVia {
-  if (chosen === 'file') return 'file'
-  if (!lastModifiedMs) return 'live' // 시각을 모르면 고른 버튼을 믿는다
+export function captureVia(lastModifiedMs: number | undefined, nowMs: number): CaptureVia {
+  if (!lastModifiedMs) return 'live' // 시각을 모르면 방금 찍은 것으로 본다
   return nowMs - lastModifiedMs > LIVE_WINDOW_MS ? 'file' : 'live'
 }
 
