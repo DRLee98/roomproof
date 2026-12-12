@@ -27,7 +27,7 @@ roomproof/
         rules/           Rules.kt(evaluateRoom), TimeRules.kt(입실 지연·입실 임박·안내 미발송·체크아웃 지연), ReviewRules.kt(증빙·소요 시간)
       seed/DemoSeed.kt   데모 장면 buildSeed(now): 16객실, 작업자 3명, now 기준 상대 시각
       store/BranchStore.kt  JdbcClient로 직접 SQL. 낙관적 잠금(version), 사진 bytea
-      app/               BoardReader(보드·객실 읽기 + 판정), TaskCommands(쓰기 명령, 담당자 확인), 데모 시드
+      app/               BoardReader(보드·객실 읽기 + 판정), TaskCommands(쓰기 명령, 담당자 확인), ReservationCommands(출입 안내 보냄 기록), 데모 시드
       api/               REST 컨트롤러, DTO(코드 → 문자열, 사진 id → URL), 오류(ProblemDetail + code)
       realtime/          BoardPublisher(번호 매기기와 방송), 구독 시 전체 상태, 1분 판정 갱신, STOMP 설정
     src/main/resources/
@@ -67,6 +67,7 @@ roomproof/
 | POST | `/api/tasks/{id}/submit` `{workerId}` | 제출(사진이 빠져도 가능, 판정이 잡는다) | 이벤트 |
 | POST | `/api/tasks/{id}/approve` | 승인 | 이벤트 |
 | POST | `/api/tasks/{id}/redo` `{reason, note?, itemIds}` | 재청소 요청. 다시 할 항목을 하나 이상(items-required), 기타는 메모 필수 | 이벤트 |
+| POST | `/api/reservations/{id}/guide-sent` | 출입 안내를 앱 밖에서 보냈다고 남김. 처음 누른 시각을 지킨다(두 번 눌러도 같음) | 이벤트 |
 | GET | `/api/photos/{id}` | 올린 사진 (nosniff, 변경 없는 캐시) | 이미지 |
 | POST | `/api/demo/reset` | 데모 초기화 | reset 이벤트 |
 

@@ -63,3 +63,15 @@ describe('api.redo', () => {
     assert.deepEqual(sent, { reason: 'dust', itemIds: ['bath'] })
   })
 })
+
+describe('api.markGuideSent', () => {
+  it('예약 주소로 POST를 보낸다', async () => {
+    let called: { url: string; method?: string } | undefined
+    globalThis.fetch = async (url, init) => {
+      called = { url: String(url), method: init?.method }
+      return new Response(JSON.stringify({ type: 'room', seq: 1 }), { status: 200 })
+    }
+    await api.markGuideSent('res-304-next')
+    assert.deepEqual(called, { url: '/api/reservations/res-304-next/guide-sent', method: 'POST' })
+  })
+})

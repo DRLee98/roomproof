@@ -298,6 +298,24 @@ class ApiFlowTest {
     }
 
     @Test
+    fun `안내 보냄 표시 - 경보가 사라지고, 두 번 눌러도 처음 시각을 지킨다`() {
+        val room = board().roomNamed("304") // 안내 발송 예정 100분 지남, 미발송
+        assertEquals(listOf("finding.guideNotSent"), room.reasonKeys())
+        val arrivalId = room["arrivalId"].asString()
+
+        val reply = post("/api/reservations/$arrivalId/guide-sent")
+        assertEquals(200, reply.status)
+        assertEquals(0, reply.body["room"]["findings"].size())
+        val sentAt = reply.body["room"]["reservations"].first { it["id"].asString() == arrivalId }["guideSentAt"].asString()
+        assertEquals(clock.now, Instant.parse(sentAt))
+
+        clock.now = clock.now.plusSeconds(60)
+        val again = post("/api/reservations/$arrivalId/guide-sent").body["room"]
+        assertEquals(sentAt, again["reservations"].first { it["id"].asString() == arrivalId }["guideSentAt"].asString())
+        assertEquals(404, post("/api/reservations/res-none/guide-sent").status)
+    }
+
+    @Test
     fun `없는 작업은 404`() {
         assertEquals(404, post("/api/tasks/t-none/approve").status)
         assertEquals("not-found", post("/api/tasks/t-none/approve").body["code"].asString())

@@ -67,6 +67,14 @@ class BranchStore(private val jdbc: JdbcClient, private val json: JsonMapper) {
     fun reservationsOfRoom(roomId: String): List<Reservation> =
         jdbc.sql("select * from reservations where room_id = :r order by check_in, id").param("r", roomId).query { rs, _ -> rs.reservation() }.list()
 
+    fun reservation(reservationId: String): Reservation? =
+        jdbc.sql("select * from reservations where id = :id").param("id", reservationId).query { rs, _ -> rs.reservation() }.optional().orElse(null)
+
+    /** 출입 안내 발송 시각을 남긴다. 이미 남아 있으면 처음 시각을 지킨다(두 번 눌러도 같음) */
+    fun markGuideSent(reservationId: String, at: Instant): Boolean =
+        jdbc.sql("update reservations set guide_sent_at = :at where id = :id and guide_sent_at is null")
+            .param("at", at.sql()).param("id", reservationId).update() > 0
+
     fun tasks(branchId: String): List<StoredTask> =
         loadTasks("select t.* from cleaning_tasks t join rooms m on m.id = t.room_id where m.branch_id = :p order by t.id", branchId)
 

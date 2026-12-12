@@ -286,21 +286,23 @@ function Detail({ row, now, live, receive }: { row: BoardRow; now: Date; live: L
   const [note, setNote] = useState('')
   const [items, setItems] = useState<string[]>([]) // 다시 할 항목
   const [notice, setNotice] = useState<Notice>()
-  const [pending, setPending] = useState<'approve' | 'redo'>()
+  const [pending, setPending] = useState<'approve' | 'redo' | 'guide'>()
 
   const roomLabel = t(L, 'common.room', { name: room.name })
   const summary = task && summarizeTask(task, room, live.snapshot.baselineMinutes)
   const canApprove = task?.status === 'submitted'
   const canRequestRedo = task?.status === 'submitted' || task?.status === 'approved'
 
-  const send = async (kind: 'approve' | 'redo', call: () => Promise<BoardEvent>, done: string) => {
+  const send = async (kind: 'approve' | 'redo' | 'guide', call: () => Promise<BoardEvent>, done: string) => {
     setPending(kind)
     setNotice(undefined)
     try {
       receive(await call())
-      setReason(undefined)
-      setNote('')
-      setItems([])
+      if (kind !== 'guide') {
+        setReason(undefined)
+        setNote('')
+        setItems([])
+      }
       setNotice({ kind: 'done', text: done })
     } catch (error) {
       setNotice({ kind: 'error', text: failureText(error) })
@@ -308,6 +310,7 @@ function Detail({ row, now, live, receive }: { row: BoardRow; now: Date; live: L
       setPending(undefined)
     }
   }
+  const onGuideSent = () => arrival && void send('guide', () => api.markGuideSent(arrival.id), t(L, 'manager.guideMarked', { room: roomLabel }))
   const onApprove = () => task && void send('approve', () => api.approve(task.id), t(L, 'manager.approved'))
   const onRedo = () => {
     if (!task || !reason) return
@@ -385,9 +388,14 @@ function Detail({ row, now, live, receive }: { row: BoardRow; now: Date; live: L
                   {arrival.guideSentAt ? (
                     <span>{t(L, 'manager.guideSent', { time: formatClock(arrival.guideSentAt) })}</span>
                   ) : (
-                    <span className={new Date(arrival.guideDueAt) < now ? s.rowWarn : undefined}>
-                      {t(L, 'manager.guideNotSent', { time: formatClock(arrival.guideDueAt) })}
-                    </span>
+                    <>
+                      <span className={new Date(arrival.guideDueAt) < now ? s.rowWarn : undefined}>
+                        {t(L, 'manager.guideNotSent', { time: formatClock(arrival.guideDueAt) })}
+                      </span>
+                      <button type="button" className={`rp-btn rp-btn--secondary rp-btn--sm ${s.rowAction}`} disabled={pending !== undefined} onClick={onGuideSent}>
+                        {pending === 'guide' ? t(L, 'common.sending') : t(L, 'manager.markGuideSent')}
+                      </button>
+                    </>
                   )}
                 </li>
               )}

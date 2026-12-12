@@ -55,6 +55,9 @@ export const api = {
 
   approve: (taskId: string) => post<BoardEvent>(`/api/tasks/${encodeURIComponent(taskId)}/approve`),
 
+  /** 출입 안내를 앱 밖(문자·메신저)으로 보냈다고 남긴다. 이미 남아 있으면 처음 시각을 지킨다 */
+  markGuideSent: (reservationId: string) => post<BoardEvent>(`/api/reservations/${encodeURIComponent(reservationId)}/guide-sent`),
+
   redo: (taskId: string, reason: RedoReason, itemIds: string[], note?: string) =>
     post<BoardEvent>(`/api/tasks/${encodeURIComponent(taskId)}/redo`, { reason, note, itemIds }),
 

@@ -3,6 +3,7 @@
 package com.roomproof.api
 
 import com.roomproof.app.DemoData
+import com.roomproof.app.ReservationCommands
 import com.roomproof.app.TaskCommands
 import com.roomproof.domain.CaptureVia
 import com.roomproof.domain.RedoReason
@@ -75,7 +76,11 @@ class CleanerController(private val commands: TaskCommands, private val publishe
 
 @RestController
 @RequestMapping("/api")
-class ManagerController(private val commands: TaskCommands, private val publisher: BoardPublisher) {
+class ManagerController(
+    private val commands: TaskCommands,
+    private val reservations: ReservationCommands,
+    private val publisher: BoardPublisher,
+) {
     @PostMapping("/tasks/{taskId}/approve")
     fun approve(@PathVariable taskId: String): BoardEventDto = publisher.publishRoom(commands.approve(taskId))
 
@@ -84,6 +89,10 @@ class ManagerController(private val commands: TaskCommands, private val publishe
         val reason = codeOf<RedoReason>(body.reason) ?: throw BadRequestException("알 수 없는 재청소 사유: ${body.reason}")
         return publisher.publishRoom(commands.redo(taskId, reason, body.note, body.itemIds))
     }
+
+    /** 출입 안내를 앱 밖(문자·메신저)으로 보냈다고 남긴다 */
+    @PostMapping("/reservations/{reservationId}/guide-sent")
+    fun guideSent(@PathVariable reservationId: String): BoardEventDto = publisher.publishRoom(reservations.markGuideSent(reservationId))
 }
 
 @RestController

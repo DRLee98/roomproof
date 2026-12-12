@@ -166,6 +166,8 @@ export const ko = {
   'manager.timeline': '기록',
   'manager.started': 'QR 찍고 시작',
   'manager.photosTaken': '사진: {count}장',
+  'manager.markGuideSent': '보냈어요',
+  'manager.guideMarked': '{room} 출입 안내를 보냄으로 남겼어요',
   'manager.submittedEvent': '제출',
   'manager.approvedEvent': '승인',
   'manager.redoEvent': '재청소 요청({items}) · {reason}',
@@ -198,7 +200,8 @@ export const ko = {
   // 판정 이유별 할 일. 있으면 규칙의 할 일 대신 쓴다(actionKey)
   'action.finding.arrivalOverdueReview': '손님이 이미 들어갔을 수 있어요. 사진을 먼저 보고 바로 승인하거나 다시 요청하세요',
   'action.arrival-risk': '담당자에게 남은 항목을 묻거나, 손이 빈 작업자를 붙이세요',
-  'action.guide-not-sent': '손님에게 출입 안내를 직접 보내세요. 메시지 연동은 이 데모의 범위 밖이에요',
+  'action.submitOnly': '사진은 다 찍었어요. 담당자에게 제출만 하면 된다고 알려 주세요',
+  'action.guide-not-sent': '손님에게 출입 안내를 직접 보내고 "보냈어요"로 남기세요. 메시지 연동은 이 데모의 범위 밖이에요',
   'action.late-checkout': '투숙객이 나갔는지 확인하고, 청소 담당과 다음 손님 입실 시각을 조율하세요',
   'action.evidence-gaps': '빠지거나 앨범에서 올린 사진을 기준 사진과 비교하고, 필요하면 다시 요청하세요',
   'action.too-fast': '사진을 기준과 하나씩 비교하세요. 빠르게 잘 끝낸 경우도 있어요',
