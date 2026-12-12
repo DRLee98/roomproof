@@ -73,6 +73,7 @@ export function RoomScreen({ L, now, board, state, worker, receive, autoStart, o
 
   /** 시작 전에 물을 것(직전 손님, 안 보낸 객실)을 하나씩 묻고, 다 답하면 시작한다. sendFirst면 안 보낸 객실을 먼저 보낸다 */
   const start = async (source: ScanSource, answered: StartAsk[] = [], sendFirst = false) => {
+    if (!mine) return // 남의 객실 QR이면 시작 요청을 보내지 않는다. 화면은 '담당: 누구' 안내만 보여 준다
     const ask = startAsks.find((a) => !answered.includes(a))
     if (ask) return setAsking({ ask, source, answered })
     setAsking(undefined)

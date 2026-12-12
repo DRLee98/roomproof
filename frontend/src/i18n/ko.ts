@@ -83,6 +83,7 @@ export const ko = {
   'worker.noCheckIn': '오늘 입실 없음',
   'worker.scanToStart': '문 앞 QR 찍고 시작하기',
   'worker.scanFailed': '이 QR은 객실 코드가 아니에요. 문 앞 QR을 다시 찍어 주세요',
+  'worker.backToMine': '내 객실 목록으로',
   'worker.elapsed': '{minutes:duration}째',
   'worker.photoGuide': '기준 사진과 같은 자리에서 같은 방향으로 찍어 주세요',
   'worker.reference': '기준 사진',

@@ -103,8 +103,8 @@ cd backend && ROOMPROOF_ALLOWED_ORIGINS='http://localhost:*,http://<PC IP>:*' ./
 테스트는 이렇게 돌립니다. 테스트 이름에 한국어가 있어서, UTF-8이 아닌 로캘의 리눅스에서는 `LANG=C.UTF-8 ./gradlew test`로 실행해야 합니다.
 
 ```bash
-cd backend && ./gradlew test                       # 101개
-cd frontend && npm test && npm run typecheck       # 109개
+cd backend && ./gradlew test                       # 102개
+cd frontend && npm test && npm run typecheck       # 115개
 ```
 
 ## 구조

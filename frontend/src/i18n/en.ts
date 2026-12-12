@@ -74,6 +74,7 @@ export const en: Messages = {
   'worker.noCheckIn': 'No check-in today',
   'worker.scanToStart': 'Scan the door QR to start',
   'worker.scanFailed': "This QR isn't a room code. Scan the QR on the door again",
+  'worker.backToMine': 'Back to my rooms',
   'worker.elapsed': '{minutes:duration} in',
   'worker.photoGuide': 'Take each photo from the same spot and angle as the reference',
   'worker.reference': 'Reference',

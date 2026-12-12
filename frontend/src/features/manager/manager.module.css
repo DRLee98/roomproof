@@ -21,7 +21,7 @@
 .notice { margin: 0; padding: var(--space-3); border-radius: var(--radius-md); background: var(--warning-soft); color: var(--warning-text); font-size: 13px; line-height: 18px; }
 
 .main { min-width: 0; padding: var(--space-2); padding-left: 0; }
-.surface { min-height: calc(100vh - 16px); background: var(--surface); border-radius: 14px; display: flex; flex-direction: column; overflow: hidden; }
+.surface { min-height: calc(100vh - 16px); background: var(--surface); border-radius: 14px; display: flex; flex-direction: column; overflow: clip; } /* hidden이면 스크롤 컨테이너가 돼서 좁은 화면에서 .foot sticky가 안 붙는다 */
 .header { min-height: 56px; flex-shrink: 0; padding: var(--space-2) var(--space-5); display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--space-4); row-gap: var(--space-1); border-bottom: 1px solid var(--line); }
 .guideBar { position: relative; isolation: isolate; flex-shrink: 0; padding: var(--space-2) var(--space-5); display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); background: var(--critical-soft); color: var(--critical-text); border-bottom: 1px solid var(--line); }
 .guideRooms { display: flex; flex-wrap: wrap; gap: var(--space-1); }

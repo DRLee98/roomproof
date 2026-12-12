@@ -42,6 +42,7 @@
                  (직전 손님 퇴실 기록이 없으면 바로 보내지 않고 "객실이 빈 걸 확인했나요?"를 먼저 묻는다.
                   내가 하는 중인 다른 객실의 사진이 다 찍혔으면(unsentRoom) "먼저 보낼까요?"도 묻는다.
                   "보내고 시작"이면 POST /submit으로 그 객실을 먼저 보내고 이어서 scan)
+                 → (남의 객실이면 여기서 멈춤. 화면이 담당자를 이미 알아서 요청을 보내지 않는다)
                  → POST /api/rooms/r-402/scan {workerId, source}
                    서버: 객실의 현재 작업 찾기 → 담당자 확인(not-assigned / no-task) → startTask
                      assigned → in_progress, 점검표 고정(checklist), scan.startedAt
@@ -119,4 +120,5 @@
 - 브라우저는 HTTPS 또는 localhost에서만 카메라를 바로 연다. 그 밖에서는 파일 선택 창이 열리고, 오래된 파일은 앨범 사진으로 기록된다.
 - 웹소켓 허용 출처는 localhost·127.0.0.1만 열어 두었다. 휴대폰으로 PC IP에 붙으려면 `roomproof.allowed-origins`에 추가한다.
 - 촬영 시각·`capturedVia`는 우회 가능한 신호다. 확정 판정으로 쓰지 않는다.
+- 매니저 화면 바탕(`.surface`)은 `overflow: clip`이어야 한다. `hidden`이면 스크롤 컨테이너가 되어, 1180px 아래에서 승인·재요청 줄(`.foot`)의 `position: sticky`가 붙지 않는다.
 - 데모 데이터는 시드 시각 기준 상대 시각이다. 몇 시간 뒤 다시 열면 입실 시각이 지나 장면이 달라진다(매니저 화면이 알리고 "데모 초기화" 버튼을 둔다).

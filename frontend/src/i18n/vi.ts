@@ -75,6 +75,7 @@ export const vi: Messages = {
   'worker.noCheckIn': 'Hôm nay không có khách nhận phòng',
   'worker.scanToStart': 'Quét mã QR ở cửa để bắt đầu',
   'worker.scanFailed': 'Mã QR này không phải mã phòng. Hãy quét lại mã QR ở cửa',
+  'worker.backToMine': 'Về danh sách phòng của tôi',
   'worker.elapsed': 'Đã {minutes:duration}',
   'worker.photoGuide': 'Chụp ở cùng vị trí và cùng hướng với ảnh mẫu',
   'worker.reference': 'Ảnh mẫu',

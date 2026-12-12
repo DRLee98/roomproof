@@ -94,7 +94,10 @@ export function CleanerApp() {
             onAutoStarted={() => go(roomId, true)}
           />
         ) : (
-          <p className={s.bannerError} role="alert"><Icon name="alert" size={18} /> {t(L, 'worker.scanFailed')}</p>
+          <div className={s.section}>
+            <p className={s.bannerError} role="alert"><Icon name="alert" size={18} /> {t(L, 'worker.scanFailed')}</p>
+            <button type="button" className="rp-btn rp-btn--primary" onClick={() => go(undefined, true)}>{t(L, 'worker.backToMine')}</button>
+          </div>
         )}
       </Shell>
     )
