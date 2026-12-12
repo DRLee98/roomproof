@@ -13,6 +13,8 @@ class TaskActionsTest {
 
     private fun assigned() = task(TaskStatus.ASSIGNED, scan = null, evidence = emptyList())
 
+    private val BED = listOf("bed")
+
     private fun started() = startTask(assigned(), ScanSource.QR, template, NOW).applied()
 
     @Nested
@@ -137,26 +139,42 @@ class TaskActionsTest {
 
         @Test
         fun `재청소는 사유 코드와 요청 시각을 남기고 상태를 redo로`() {
-            val t = requestRedo(task(), RedoReason.HAIR_FOUND, null, NOW).applied()
+            val t = requestRedo(task(), RedoReason.HAIR_FOUND, null, BED, NOW).applied()
             assertEquals(TaskStatus.REDO, t.status)
-            assertEquals(RedoRequest(RedoReason.HAIR_FOUND, null, NOW), t.redo)
+            assertEquals(RedoRequest(RedoReason.HAIR_FOUND, null, NOW, listOf("bed")), t.redo)
+        }
+
+        @Test
+        fun `다시 할 항목을 하나도 고르지 않으면 거절, 점검표에 없는 항목도 거절`() {
+            val locked = task(checklist = lockChecklist(template, NOW))
+            assertEquals(TaskChange.Refused(Refusal.ITEMS_REQUIRED), requestRedo(locked, RedoReason.DUST, null, emptyList(), NOW))
+            assertEquals(TaskChange.Refused(Refusal.UNKNOWN_ITEM), requestRedo(locked, RedoReason.DUST, null, listOf("fridge"), NOW))
+            assertEquals(listOf("bath"), requestRedo(locked, RedoReason.DUST, null, listOf("bath", "bath"), NOW).applied().redo?.itemIds)
+        }
+
+        @Test
+        fun `다시 요청하면 이력에 쌓이고 지난 요청은 지우지 않는다`() {
+            val first = requestRedo(task(), RedoReason.DUST, null, listOf("bath"), NOW).applied()
+            val second = requestRedo(first.copy(status = TaskStatus.SUBMITTED), RedoReason.ODOR, null, listOf("bed"), later).applied()
+            assertEquals(listOf(RedoReason.DUST, RedoReason.ODOR), second.redoHistory.map { it.reason })
+            assertEquals(RedoReason.ODOR, second.redo?.reason)
         }
 
         @Test
         fun `'기타'가 아닌 사유에 적은 메모는 버린다`() {
-            assertNull(requestRedo(task(), RedoReason.DUST, "창틀", NOW).applied().redo?.note)
+            assertNull(requestRedo(task(), RedoReason.DUST, "창틀", BED, NOW).applied().redo?.note)
         }
 
         @Test
         fun `'기타'는 메모가 있어야 하고, 앞뒤 공백은 지운다`() {
-            assertEquals(TaskChange.Refused(Refusal.NOTE_REQUIRED), requestRedo(task(), RedoReason.OTHER, null, NOW))
-            assertEquals(TaskChange.Refused(Refusal.NOTE_REQUIRED), requestRedo(task(), RedoReason.OTHER, "   ", NOW))
-            assertEquals("커튼 얼룩", requestRedo(task(), RedoReason.OTHER, "  커튼 얼룩 ", NOW).applied().redo?.note)
+            assertEquals(TaskChange.Refused(Refusal.NOTE_REQUIRED), requestRedo(task(), RedoReason.OTHER, null, BED, NOW))
+            assertEquals(TaskChange.Refused(Refusal.NOTE_REQUIRED), requestRedo(task(), RedoReason.OTHER, "   ", BED, NOW))
+            assertEquals("커튼 얼룩", requestRedo(task(), RedoReason.OTHER, "  커튼 얼룩 ", BED, NOW).applied().redo?.note)
         }
 
         @Test
         fun `승인 뒤 문제를 발견하면 재청소로 돌리고 승인 시각을 지운다`() {
-            val t = requestRedo(task(TaskStatus.APPROVED, approvedAt = NOW), RedoReason.ODOR, null, NOW).applied()
+            val t = requestRedo(task(TaskStatus.APPROVED, approvedAt = NOW), RedoReason.ODOR, null, BED, NOW).applied()
             assertEquals(TaskStatus.REDO, t.status)
             assertNull(t.approvedAt)
         }
@@ -164,7 +182,7 @@ class TaskActionsTest {
         @Test
         fun `제출 전 작업이나 이미 재청소 중인 작업은 재청소를 거절`() {
             for (status in listOf(TaskStatus.ASSIGNED, TaskStatus.IN_PROGRESS, TaskStatus.REDO)) {
-                assertEquals(TaskChange.Refused(Refusal.NOT_SUBMITTED), requestRedo(task(status), RedoReason.DUST, null, NOW), status.code)
+                assertEquals(TaskChange.Refused(Refusal.NOT_SUBMITTED), requestRedo(task(status), RedoReason.DUST, null, BED, NOW), status.code)
             }
         }
     }

@@ -68,8 +68,8 @@ class TaskCommands(private val store: BranchStore, private val clock: Clock) {
     fun approve(taskId: String): RoomRef = apply(load(taskId), null) { task, now -> approveTask(task, now) }
 
     @Transactional
-    fun redo(taskId: String, reason: RedoReason, note: String?): RoomRef =
-        apply(load(taskId), null) { task, now -> requestRedo(task, reason, note, now) }
+    fun redo(taskId: String, reason: RedoReason, note: String?, itemIds: List<String>): RoomRef =
+        apply(load(taskId), null) { task, now -> requestRedo(task, reason, note, itemIds, now) }
 
     private fun load(taskId: String): StoredTask = store.task(taskId) ?: throw NotFoundException("작업 $taskId")
 

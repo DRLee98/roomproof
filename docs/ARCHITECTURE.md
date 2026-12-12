@@ -32,7 +32,7 @@ roomproof/
       realtime/          BoardPublisher(번호 매기기와 방송), 구독 시 전체 상태, 1분 판정 갱신, STOMP 설정
     src/main/resources/
       application.yaml   포트 8080, 허용 출처, 판정 갱신 주기
-      db/migration/V1__init.sql  Flyway 스키마
+      db/migration/      Flyway 스키마. V1__init.sql, V2__redo_requests.sql(재청소 요청을 이력 테이블로)
     src/test/kotlin/     도메인 단위 테스트 + Testcontainers(PostgreSQL)로 REST·웹소켓 흐름 테스트
   frontend/              Next.js 15 (App Router) + React 19 + TypeScript
     src/
@@ -66,7 +66,7 @@ roomproof/
 | POST | `/api/tasks/{id}/evidence` (multipart: workerId, itemId, capturedVia, photo) | 항목 사진 저장 | 이벤트 |
 | POST | `/api/tasks/{id}/submit` `{workerId}` | 제출(사진이 빠져도 가능, 판정이 잡는다) | 이벤트 |
 | POST | `/api/tasks/{id}/approve` | 승인 | 이벤트 |
-| POST | `/api/tasks/{id}/redo` `{reason, note?}` | 재청소 요청(기타는 메모 필수) | 이벤트 |
+| POST | `/api/tasks/{id}/redo` `{reason, note?, itemIds}` | 재청소 요청. 다시 할 항목을 하나 이상(items-required), 기타는 메모 필수 | 이벤트 |
 | GET | `/api/photos/{id}` | 올린 사진 (nosniff, 변경 없는 캐시) | 이미지 |
 | POST | `/api/demo/reset` | 데모 초기화 | reset 이벤트 |
 
@@ -85,9 +85,9 @@ roomproof/
 
 ## 데이터 저장 (PostgreSQL, Flyway)
 
-- 테이블: rooms, workers, photos, checklist_templates(items jsonb), reservations, cleaning_tasks(점검표 고정본 jsonb, 재청소 사유, version), evidence(seq 순서), demo_meta.
+- 테이블: rooms, workers, photos, checklist_templates(items jsonb), reservations, cleaning_tasks(점검표 고정본 jsonb, version), redo_requests(재청소 요청 이력: 사유, 메모, 다시 할 항목 jsonb, seq 순서), evidence(seq 순서), demo_meta.
 - JPA 대신 JdbcClient로 SQL을 직접 쓴다. 도메인이 불변 data class라 엔티티 매핑보다 읽기 → 순수 함수 → 쓰기가 단순하다.
-- **낙관적 잠금**: 작업 저장은 `where version = ?`로 하고 0행이면 409(conflict). 증빙은 덧붙인 것만 insert한다.
+- **낙관적 잠금**: 작업 저장은 `where version = ?`로 하고 0행이면 409(conflict). 증빙과 재청소 요청은 덧붙인 것만 insert한다(이력은 지우거나 고치지 않는다).
 - 사진은 데모라 DB bytea에 둔다. 실서비스라면 객체 저장소(S3) + 미리 서명한 업로드 URL로 옮긴다.
 - 판정(Finding)은 저장하지 않는다. 입실 임박·안내 미발송·체크아웃 지연은 시각에 따라 바뀌어 저장하면 곧 틀린 값이 된다. 매니저의 결정은 작업 상태(approved, redo)로 남긴다.
 
@@ -102,11 +102,13 @@ ChecklistTemplate { id, version, roomType, items }           항목을 바꾸면
 ChecklistSnapshot { templateId, version, lockedAt, items }    작업 시작 때 복사
 Evidence        { itemId, photoId, capturedAt, capturedVia: live|file }   (DTO에는 photoUrl, current)
 CleaningTask    { id, workerId, status: assigned|in_progress|submitted|approved|redo,
-                  scan?: {source, startedAt, endedAt?}, checklist?, evidence[], redo?, approvedAt?, version }
+                  scan?: {source, startedAt, endedAt?}, checklist?, evidence[], redoHistory[], approvedAt?, version }
+RedoRequest     { reason, note?, requestedAt, itemIds[] }   redo = redoHistory의 마지막 (DTO에 둘 다)
 Finding         { ruleId, severity: risk|warn|info, taskId?, reasonKey, params }
 ```
 
 - **회차**: 재청소 뒤 다시 스캔하면 `scan.startedAt`을 새로 잡고 상태를 in_progress로 돌린다(점검표 고정본은 유지). 이번 회차 증빙은 `capturedAt >= scan.startedAt`인 것이고(`roundEvidence`), 규칙은 이번 회차만 본다. DTO의 `current`가 그 표시라 화면은 지난 사진을 "지난 사진"으로 따로 보인다.
+- **부분 재청소**: 재청소 요청은 다시 할 항목(`itemIds`)을 갖는다. 그 요청 뒤에 시작한 회차(`redoRound`)는 그 항목만 새로 찍으면 되고(`requiredItemIds`), 나머지 항목은 지난 회차 마지막 사진을 그대로 쓴다(`carriedEvidence`). 누락은 다시 할 항목만 세고, 일부만 다시 한 회차는 걸린 시간을 기준 시간과 비교하지 않는다(짧은 게 당연해서). 화면은 같은 기준을 `lib/rooms.ts`의 `redoItemIds`로 계산해 `PhotoPair.kept`로 표시한다. 요청은 매번 이력에 쌓이고 매니저 기록에 모두 보인다.
 - 화면이 목록으로 보여 줘야 하는 값(`REDO_REASONS`, `SEVERITIES`, `TASK_STATUSES`, `ROOM_TYPES`, `RULE_IDS`)은 프론트에서 `as const` 배열로 두고 타입을 뽑는다.
 
 ## 규칙 목록 (임계값은 RuleConfig.kt, 가정값)
@@ -115,15 +117,15 @@ Finding         { ruleId, severity: risk|warn|info, taskId?, reasonKey, params }
 |---|---|---|
 | `arrival-overdue` | 입실 시각이 지났는데 작업이 승인되지 않음. 제출 전이면 "아직 청소 제출 없음", 제출 뒤면 "사진 검토 전"(`finding.arrivalOverdueReview`). 입실 후 6시간까지만, 투숙 기간이 끝난 예약은 보지 않음 | risk |
 | `arrival-risk` | 다음 입실까지 60분 이하인데 작업이 제출되지 않음 | risk |
-| `too-fast` | 검토 대기(제출) 작업의 소요 시간이 객실 유형 기준의 0.5배 미만 | warn |
+| `too-fast` | 검토 대기(제출) 작업의 소요 시간이 객실 유형 기준의 0.5배 미만. 부분 재청소 회차는 보지 않음 | warn |
 | `too-slow` | 검토 대기 작업의 소요 시간이 기준의 2배 초과 | info |
-| `guide-not-sent` | 안내 발송 예정 시각이 지났는데 발송 기록 없음. 경보는 체크인 후 6시간까지만 | risk |
+| `guide-not-sent` | 안내 발송 예정 시각이 지났는데 발송 기록 없음. 그날 체크인 마감(`checkInCutoffHour`, 기본 밤 12시 KST)까지, 체크인이 그보다 늦으면 체크인 시각까지 알린다. 예정 시각부터 1시간마다 `params.reminder`가 올라 화면이 다시 강조하고, 매니저 화면 위 띠에 남는다 | risk |
 | `late-checkout` | 다음 입실 **직전 투숙**의 체크아웃이 지연되어 다음 입실과 겹칠 위험(90분 이하) | warn |
-| `evidence-gaps` | 검토 대기 작업에서 항목 사진 누락, 앨범 사진(`capturedVia='file'`), 3장 이상이 2분 안에 몰려 촬영됨. 누락은 작업에 고정된 점검표로 판정 | warn |
+| `evidence-gaps` | 검토 대기 작업에서 항목 사진 누락, 앨범 사진(`capturedVia='file'`). 누락은 작업에 고정된 점검표로, 부분 재청소 회차는 다시 할 항목만 판정. 작업을 마치고 한꺼번에 찍는 것은 정상이라 보지 않는다 | warn |
 
 - 규칙은 확정 판정이 아니라 매니저가 먼저 볼 후보를 고르는 신호다.
 - `arrival-risk`는 다음 입실(입실 시각이 아직 안 지난 예약)만 보므로, 입실 시각이 지나는 순간 신호가 사라졌다. 손님이 이미 문 앞에 있을 가장 급한 경우가 목록에서 빠지던 문제라 `arrival-overdue`가 그 뒤를 잇는다. 제출로 신호를 거두면 손님이 기다리는 방이 바로 승인해야 할 순간에 목록 위에서 사라져(인물 테스트에서 504·203으로 재현, [PERSONA-TEST.md](PERSONA-TEST.md) H1), 승인할 때까지 단계만 바꿔 남긴다.
-- **기준 예약(`arrivalId`)**: 서버가 객실마다 "이 객실이 맞춰야 할 입실"을 정해 `RoomStateDto.arrivalId`로 보낸다(`rules/Rules.kt`의 `arrivalFor`). 입실 시각이 지났어도(6시간 안) 입실 준비(청소 승인, 출입 안내 발송)가 끝나기 전이면 그 예약, 아니면 다음 입실이다. 두 화면은 이 값만 쓰고(`lib/rooms.ts`의 `arrivalOf`) 시각이 지났으면 "N분 지남"으로 보인다(`isPassed`). 예전에는 화면이 판정의 `reservationId`로 예약을 골라, 판정이 거둬지는 순간 지난 입실을 잃었다. 입실 지연 규칙도 같은 함수를 써서 판정과 기준 예약이 늘 같은 예약을 가리킨다. 1분 갱신은 판정뿐 아니라 기준 예약이 바뀐 객실도 보낸다(승인된 객실은 판정 변화 없이 다음 입실로 넘어가므로).
+- **기준 예약(`arrivalId`)**: 서버가 객실마다 "이 객실이 맞춰야 할 입실"을 정해 `RoomStateDto.arrivalId`로 보낸다(`rules/Rules.kt`의 `arrivalFor`). 입실 시각이 지났어도(6시간 안) 입실 준비(청소 승인, 출입 안내 발송)가 끝나기 전이면 그 예약, 아니면 다음 입실이다. 6시간이 지나도 출입 안내를 안 보냈으면 체크인 마감까지 그 예약을 기준으로 둔다(입실 지연 판정은 6시간에서 끝난다). 두 화면은 이 값만 쓰고(`lib/rooms.ts`의 `arrivalOf`) 시각이 지났으면 "N분 지남"으로 보인다(`isPassed`). 예전에는 화면이 판정의 `reservationId`로 예약을 골라, 판정이 거둬지는 순간 지난 입실을 잃었다. 입실 지연 규칙도 같은 함수를 써서 판정과 기준 예약이 늘 같은 예약을 가리킨다. 1분 갱신은 판정뿐 아니라 기준 예약이 바뀐 객실도 보낸다(승인된 객실은 판정 변화 없이 다음 입실로 넘어가므로).
 - 작업과 예약을 잇는 값이 없어, 객실의 현재 작업을 다음(또는 방금 지난) 입실을 위한 청소로 본다. 투숙 중에 다음 청소 작업을 미리 만드는 운영이라면 작업에 예약 id를 붙여야 한다.
 - 증빙·소요 시간 규칙은 매니저 결정 전(submitted)에만 낸다. 승인하거나 재청소를 보내면 거두고, 다시 제출하면 다시 판정한다. 안내 미발송·체크아웃 지연은 청소 상태와 무관하게 남는다.
 - 안내 발송 예정은 "체크인 당일 정오"를 목업 기본값으로 쓰고, 지점 시간대(KST)로 계산한다.
@@ -161,11 +163,12 @@ cd frontend && npm install && npm run dev -- --port 3217   # http://localhost:32
 
 ## 검증 방식
 
-- 백엔드: `cd backend && ./gradlew test` — 81개. 도메인 71개(규칙·경계값, 상태 전이와 재청소 회차, 데모 장면이 KST 여러 시각에서 같은지), 흐름 10개(Testcontainers PostgreSQL: 전체 상태 모양, 승인 → 웹소켓 이벤트가 응답과 같음, 재청소 검증, 청소자 흐름, 재청소 회차, 동시 수정 409, 1분 판정 갱신, 웹소켓 전체 상태, 초기화 이벤트, 404).
-- 프론트엔드: `cd frontend && npm test` — 92개(node:test, 설치 없이 타입 스트리핑). REST 요청은 15초(사진 60초) 넘으면 포기해 "보내는 중"과 사진 올리기 줄이 멈춘 채 남지 않는다(테스트로 고정). `npm run typecheck`, `npm run build`(개발 서버를 띄운 채로는 `NEXT_DIST_DIR=.next-build npx next build`).
+- 백엔드: `cd backend && ./gradlew test` — 101개. 도메인(규칙·경계값, 상태 전이와 재청소 회차·부분 재청소, 데모 장면이 KST 여러 시각에서 같은지)과 흐름 10개(Testcontainers PostgreSQL: 전체 상태 모양, 승인 → 웹소켓 이벤트가 응답과 같음, 재청소 검증, 청소자 흐름, 재청소 회차, 동시 수정 409, 1분 판정 갱신, 웹소켓 전체 상태, 초기화 이벤트, 404).
+- 프론트엔드: `cd frontend && npm test` — 109개(node:test, 설치 없이 타입 스트리핑). REST 요청은 15초(사진 60초) 넘으면 포기해 "보내는 중"과 사진 올리기 줄이 멈춘 채 남지 않는다(테스트로 고정). `npm run typecheck`, `npm run build`(개발 서버를 띄운 채로는 `NEXT_DIST_DIR=.next-build npx next build`).
 - 브라우저(2026-12-11): 매니저·청소자를 다른 탭에 띄워 확인.
   - 청소자 시작·제출이 매니저 목록에 약 130–140ms 뒤 반영되고 바뀐 줄이 잠깐 강조됨.
   - 매니저 재청소(머리카락) → 베트남어 청소자 화면에 "Lý do: Còn tóc", 지난 사진은 "Ảnh lần trước". 다시 시작하면 빈 칸 4개.
+  - (12/12) 302호에 욕실 세면대만 다시 요청 → 청소자 화면에 "다시 할 항목: 욕실 세면대", 나머지 세 항목은 "그대로". 다시 시작하면 남은 사진 1장, 사진 없이 바로 제출해도 누락 1장만 잡히고 너무 빠름은 없음.
   - 사진 3장 동시 선택 → 충돌 없이 모두 저장, 앨범 사진은 `file`로 기록되어 매니저 판정에 잡힘.
   - 백엔드를 끄면 "다시 연결하는 중"과 마지막 상태 유지 → 꺼진 동안 DB에서 바꾼 승인이 다시 붙을 때 반영.
   - QR 주소: 내 재청소 객실(NFC) 시작, 남의 객실 거절 문구, 잘못된 주소 안내. 뒤로 가기는 페이지 새로고침 없이.

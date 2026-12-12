@@ -80,6 +80,7 @@ private data class TaskPlan(
     val end: Int? = null, // 분, 제출 시각
     val shots: List<Shot> = emptyList(),
     val redo: RedoReason? = null,
+    val redoItems: List<String> = emptyList(), // 다시 할 항목
 )
 
 private data class Previous(val checkOut: Int, val leftAt: Int? = null) // 직전 투숙의 예정·실제 퇴실 (분)
@@ -140,13 +141,14 @@ private val PLAN: Map<String, RoomPlan> = linkedMapOf(
             shots(Shot("bed", "shot-bed", -34.0), Shot("towel", "shot-towel", -22.0, fromFile = true), Shot("floor", "shot-floor", -13.0)),
         ),
     ),
-    // 재청소 요청: 침구 주름
+    // 재청소 요청: 침구 주름, 침구만 다시 (나머지 항목은 지난 사진을 그대로 씀)
     "404" to RoomPlan(
         Previous(-230, -240), Next(200),
         task = TaskPlan(
             "w-linh", TaskStatus.REDO, -90, -60,
             shots(Shot("bed", "shot-bed-messy", -84.0), Shot("bath", "shot-bath", -76.0), Shot("towel", "shot-towel", -70.0), Shot("floor", "shot-floor", -63.0)),
             redo = RedoReason.BEDDING_WRINKLE,
+            redoItems = listOf("bed"),
         ),
     ),
     // 정상 승인, 오늘 입실 없음
@@ -222,7 +224,7 @@ fun buildSeed(now: Instant): SeedData {
                 scan = t.start?.let { ScanRecord(ScanSource.QR, at(it), t.end?.let { end -> at(end) }) },
                 checklist = t.start?.let { lockChecklist(templateOf.getValue(room.type), at(it)) },
                 evidence = evidence,
-                redo = t.redo?.let { RedoRequest(it, null, at((t.end ?: 0) + 10)) },
+                redoHistory = listOfNotNull(t.redo?.let { RedoRequest(it, null, at((t.end ?: 0) + 10), t.redoItems) }),
                 approvedAt = if (t.status == TaskStatus.APPROVED && t.end != null) at(t.end + 20) else null,
             )
         }

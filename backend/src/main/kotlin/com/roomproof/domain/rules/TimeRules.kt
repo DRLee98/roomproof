@@ -6,6 +6,7 @@ import com.roomproof.domain.Finding
 import com.roomproof.domain.RuleId
 import com.roomproof.domain.Severity
 import com.roomproof.domain.TaskStatus
+import com.roomproof.domain.checkInDeadline
 import com.roomproof.domain.minutesBetween
 import java.time.Duration
 import kotlin.math.floor
@@ -26,7 +27,9 @@ private fun floorMinutes(value: Double): Int = floor(value).toInt()
 object ArrivalOverdue : Rule {
     override fun evaluate(ctx: EvalContext): List<Finding> {
         if (ctx.task?.status == TaskStatus.APPROVED) return emptyList() // 안내만 남았으면 안내 미발송의 몫
-        val due = arrivalFor(ctx)?.takeIf { !it.checkIn.isAfter(ctx.now) } ?: return emptyList()
+        // 기준 예약이 지난 입실이어도 입실 지연은 입실 후 정해진 시간(기본 6시간)까지만. 그 뒤로 남는 건 안내 미발송 때문이다
+        val window = Duration.ofMinutes(ctx.config.arrivalOverdueWindowMinutes)
+        val due = arrivalFor(ctx)?.takeIf { !it.checkIn.isAfter(ctx.now) && it.checkIn.plus(window).isAfter(ctx.now) } ?: return emptyList()
         val submitted = ctx.task?.status == TaskStatus.SUBMITTED
         return listOf(
             Finding(
@@ -66,16 +69,16 @@ object ArrivalRisk : Rule {
 
 /**
  * 체크인 안내 발송 예정 시각이 지났는데 발송 기록이 없는 예약.
- * 경보 기간: 발송 예정 시각 ~ 체크인 + guideAlertGraceMinutes.
- * 체크인 직후는 안내가 없으면 입실이 막히는 가장 위험한 구간이라 유지하고,
- * 그 뒤에는 투숙객이 다른 경로로 입실했거나 이미 문의했을 가능성이 커 매니저 큐의 잡음이 된다.
+ * 경보 기간: 발송 예정 시각 ~ 체크인 마감(checkInDeadline). 손님이 들어올 수 있는 동안은 안내가 없으면 입실이 막히므로
+ * 마감까지 유지하고, 마감 뒤에는 투숙객이 이미 들어왔거나 문의했을 테니 목록의 잡음이 되지 않게 거둔다.
+ * reminder: 발송 예정 시각부터 지난 시간 수(0, 1, 2…). 이 값이 바뀌는 매시간 매니저 화면이 그 줄을 다시 강조한다.
  */
 object GuideNotSent : Rule {
     override fun evaluate(ctx: EvalContext): List<Finding> {
-        val grace = Duration.ofMinutes(ctx.config.guideAlertGraceMinutes)
         return ctx.reservations
-            .filter { it.guideSentAt == null && !it.guideDueAt.isAfter(ctx.now) && it.checkIn.plus(grace).isAfter(ctx.now) }
+            .filter { it.guideSentAt == null && !it.guideDueAt.isAfter(ctx.now) && checkInDeadline(it, ctx.config).isAfter(ctx.now) }
             .map {
+                val overdue = floorMinutes(minutesBetween(it.guideDueAt, ctx.now))
                 Finding(
                     ruleId = RuleId.GUIDE_NOT_SENT,
                     severity = Severity.RISK,
@@ -83,7 +86,8 @@ object GuideNotSent : Rule {
                     reasonKey = "finding.guideNotSent",
                     params = mapOf(
                         "reservationId" to it.id,
-                        "overdueMinutes" to floorMinutes(minutesBetween(it.guideDueAt, ctx.now)),
+                        "overdueMinutes" to overdue,
+                        "reminder" to overdue / 60,
                     ),
                 )
             }

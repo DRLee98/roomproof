@@ -65,6 +65,14 @@ describe('applyEvent', () => {
     const b2 = applied(b1, roomEvent(102, roomState('301', { findings: [finding({ ruleId: 'too-fast', severity: 'warn', reasonKey: 'finding.tooFast' })] })))
     assert.deepEqual(b2.changedAt, { 'r-301': 102 })
   })
+  it('안내 미발송은 분만 바뀌면 조용하고, 1시간마다 오르는 알림 번호가 바뀌면 다시 강조한다', () => {
+    const guide = (overdueMinutes: number) =>
+      roomState('304', { findings: [finding({ ruleId: 'guide-not-sent', reasonKey: 'finding.guideNotSent', params: { overdueMinutes, reminder: Math.floor(overdueMinutes / 60) } })] })
+    const b1 = applied(fromSnapshot(snapshot([guide(58)], 100), LOCAL), roomEvent(101, guide(59)))
+    assert.deepEqual(b1.changedAt, {})
+    const b2 = applied(b1, roomEvent(102, guide(60)))
+    assert.deepEqual(b2.changedAt, { 'r-304': 102 })
+  })
   it('작업 버전이 바뀌면(사진 추가, 제출, 결정) 강조한다', () => {
     const v = (version: number) => roomState('301', { task: task({ id: 't-301', status: 'in_progress', version }) })
     const b = applied(fromSnapshot(snapshot([v(1)], 100), LOCAL), roomEvent(101, v(2)))

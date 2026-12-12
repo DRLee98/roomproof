@@ -28,10 +28,11 @@ export function fromSnapshot(snapshot: BoardSnapshot, receivedAtMs: number): Liv
   return { snapshot, rooms, roomSeq, changedAt: {}, clockOffsetMs: Date.parse(snapshot.serverTime) - receivedAtMs }
 }
 
-const findingKinds = (state: RoomState) => state.findings.map((f) => `${f.ruleId}:${f.severity}:${f.reasonKey}`).join()
+// reminder: 안내 미발송 경보가 1시간마다 올리는 알림 번호. 바뀌면 줄을 다시 강조해 매니저가 놓치지 않게 한다
+const findingKinds = (state: RoomState) => state.findings.map((f) => `${f.ruleId}:${f.severity}:${f.reasonKey}:${f.params.reminder ?? ''}`).join()
 
 /**
- * 사람이 알아챌 만한 변화인가: 작업(상태, 사진, 결정), 예약, 판정 종류가 바뀌었을 때.
+ * 사람이 알아챌 만한 변화인가: 작업(상태, 사진, 결정), 예약, 판정 종류가 바뀌었을 때, 그리고 안내 미발송의 매시간 다시 알림.
  * 서버는 1분마다 "입실까지 N분" 같은 숫자만 바뀐 판정도 보내는데, 그때마다 줄이 깜빡이면 진짜 변화가 묻힌다.
  */
 export function isNotable(before: RoomState | undefined, after: RoomState): boolean {

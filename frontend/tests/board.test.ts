@@ -2,8 +2,8 @@
 
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import { actionKey, buildBoard, photoPairs, summarizeTask } from '../src/features/manager/board.ts'
-import { minutesUntil } from '../src/lib/rooms.ts'
+import { actionKey, buildBoard, guidePending, photoPairs, summarizeTask } from '../src/features/manager/board.ts'
+import { minutesUntil, redoItemIds } from '../src/lib/rooms.ts'
 import { NOW, at, evidence, finding, reservation, roomState, snapshot, task, template } from './fixtures.ts'
 
 const names = (rows: { room: { name: string } }[]) => rows.map((r) => r.room.name)
@@ -81,6 +81,23 @@ describe('photoPairs / summarizeTask', () => {
     const [bed, bath] = photoPairs(t, template)
     assert.equal(bed.evidence?.photoId, 'p-late')
     assert.equal(bath.evidence, undefined)
+  })
+  it('일부만 다시 하는 재청소 회차: 다시 하지 않는 항목은 kept, 지난 사진을 이어 쓴다', () => {
+    const redo = { reason: 'bathroom_wet' as const, requestedAt: at(-35), itemIds: ['bath'] }
+    const t = task({
+      status: 'in_progress', checklist: locked, redo, scan: { source: 'qr', startedAt: at(-30) },
+      evidence: [evidence('bed', -55, { current: false }), evidence('bath', -50, { current: false }), evidence('towel', -46, { current: false })],
+    })
+    assert.deepEqual(photoPairs(t, template).map((p) => [p.item.id, p.kept, p.previous?.capturedAt === at(-55) || p.previous?.capturedAt === at(-46)]), [
+      ['bed', true, true], ['bath', false, false], ['towel', true, true],
+    ])
+  })
+  it('다시 할 항목은 요청을 받은 뒤(redo)와 그 회차에만 있다. 지난 회차가 끝나면(다음 요청 전) 전체', () => {
+    const redo = { reason: 'dust' as const, requestedAt: at(-35), itemIds: ['bath'] }
+    assert.deepEqual([...redoItemIds(task({ status: 'redo', redo, scan: { source: 'qr', startedAt: at(-60), endedAt: at(-40) } }))!], ['bath'])
+    assert.deepEqual([...redoItemIds(task({ status: 'submitted', redo, scan: { source: 'qr', startedAt: at(-30), endedAt: at(-5) } }))!], ['bath'])
+    assert.equal(redoItemIds(task({ status: 'assigned' })), undefined)
+    assert.equal(redoItemIds(task({ status: 'redo', redo: { ...redo, itemIds: [] } })), undefined, '항목 없는 옛 요청은 전체')
   })
   it('소요 시간과 객실 유형 기준. 제출 전이면 시간 없음', () => {
     const room = { id: 'r-1', name: '503', type: 'twin' as const }
@@ -162,5 +179,15 @@ describe('actionKey (할 일 문구)', () => {
     assert.equal(actionKey({ ruleId: 'arrival-overdue', reasonKey: 'finding.arrivalOverdueReview' }), 'action.finding.arrivalOverdueReview')
     assert.equal(actionKey({ ruleId: 'arrival-overdue', reasonKey: 'finding.arrivalOverdue' }), 'action.arrival-overdue')
     assert.equal(actionKey({ ruleId: 'evidence-gaps', reasonKey: 'finding.evidenceFile' }), 'action.evidence-gaps')
+  })
+})
+
+describe('guidePending', () => {
+  it('안내 미발송 경보가 있는 객실만 호실순으로 화면 위 띠에 올린다', () => {
+    assert.deepEqual(names(guidePending(board)), ['304'])
+  })
+  it('안내를 보내 경보가 사라지면 띠에서도 빠진다', () => {
+    const sent = rooms.map((r) => (r.room.name === '304' ? { ...r, findings: [] } : r))
+    assert.deepEqual(guidePending(buildBoard({ now: NOW, rooms: sent, templates: snapshot([]).templates, workers: snapshot([]).workers })), [])
   })
 })

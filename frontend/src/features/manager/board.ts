@@ -101,6 +101,11 @@ export function buildBoard(input: BoardInput): Board {
   }
 }
 
+/** 출입 안내를 아직 보내지 않은 객실(안내 미발송 경보가 있는 줄). 화면 위 띠에 안내를 보낼 때까지 고정한다. 호실순 */
+export function guidePending(board: Board): BoardRow[] {
+  return board.attention.filter((r) => r.findings.some((f) => f.ruleId === 'guide-not-sent')).sort(byRoomName)
+}
+
 export interface TaskSummary {
   minutes?: number // 제출 전이면 없음
   baseline: number

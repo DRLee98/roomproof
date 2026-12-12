@@ -41,19 +41,33 @@ export function minutesUntil(reservation: Reservation | undefined, now: Date): n
   return reservation && Math.trunc((ms(reservation.checkIn) - now.getTime()) / 60_000)
 }
 
+/**
+ * 다시 찍을 항목 id. 재청소 요청을 받은 뒤 다시 시작하기 전(redo)과 다시 시작한 회차 동안만 있고, 없으면 점검표 전체를 찍는다.
+ * 서버 판정(CleaningTask.requiredItemIds)과 같은 기준이다
+ */
+export function redoItemIds(task: CleaningTask): Set<string> | undefined {
+  const request = task.redo
+  if (!request || request.itemIds.length === 0) return undefined
+  const inRound = task.status === 'redo' || (task.scan !== undefined && ms(task.scan.startedAt) >= ms(request.requestedAt))
+  return inRound ? new Set(request.itemIds) : undefined
+}
+
 export interface PhotoPair {
   item: ChecklistItem
   evidence?: Evidence // 이번 회차에 같은 항목을 여러 번 찍었으면 마지막 사진
   previous?: Evidence // 지난 회차(재청소 전) 마지막 사진
+  kept: boolean // 재청소에서 다시 하지 않는 항목. 지난 회차 사진(previous)을 그대로 쓴다
 }
 
 /** 점검 항목마다 기준 사진과 이번 회차 사진을 짝짓는다. 항목은 작업에 고정된 점검표, 없으면 현재 템플릿 */
 export function photoPairs(task: CleaningTask, template?: ChecklistTemplate): PhotoPair[] {
   const items = task.checklist?.items ?? template?.items ?? []
+  const redo = redoItemIds(task)
   const last = (list: Evidence[]) => list.sort((a, b) => ms(a.capturedAt) - ms(b.capturedAt)).at(-1)
   return items.map((item) => ({
     item,
     evidence: last(task.evidence.filter((e) => e.current && e.itemId === item.id)),
     previous: last(task.evidence.filter((e) => !e.current && e.itemId === item.id)),
+    kept: redo !== undefined && !redo.has(item.id),
   }))
 }

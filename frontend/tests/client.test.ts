@@ -2,7 +2,7 @@
 
 import assert from 'node:assert/strict'
 import { afterEach, describe, it } from 'node:test'
-import { ApiError, request } from '../src/api/client.ts'
+import { ApiError, api, request } from '../src/api/client.ts'
 
 const realFetch = globalThis.fetch
 afterEach(() => {
@@ -49,5 +49,17 @@ describe('request', () => {
     clearTimeout(keepAlive)
     assert.equal(e.code, 'timeout')
     assert.ok(Date.now() - started < 1000)
+  })
+})
+
+describe('api.redo', () => {
+  it('다시 할 항목을 함께 보낸다', async () => {
+    let sent: unknown
+    globalThis.fetch = async (_url, init) => {
+      sent = JSON.parse(String(init?.body))
+      return new Response(JSON.stringify({ type: 'room', seq: 1 }), { status: 200 })
+    }
+    await api.redo('t-1', 'dust', ['bath'])
+    assert.deepEqual(sent, { reason: 'dust', itemIds: ['bath'] })
   })
 })

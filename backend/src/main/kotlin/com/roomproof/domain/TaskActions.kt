@@ -16,6 +16,7 @@ enum class Refusal(override val code: String) : Coded {
     NOT_IN_PROGRESS("not-in-progress"), // 사진·제출은 진행 중인 작업만
     UNKNOWN_ITEM("unknown-item"), // 고정된 점검표에 없는 항목
     ALREADY_SUBMITTED("already-submitted"), // 제출·승인된 작업은 다시 시작하지 않는다
+    ITEMS_REQUIRED("items-required"), // 재청소는 다시 할 항목을 하나 이상 골라야 한다
 }
 
 private fun applied(task: CleaningTask) = TaskChange.Applied(task)
@@ -85,17 +86,24 @@ fun approveTask(task: CleaningTask, now: Instant): TaskChange {
 
 /**
  * 재청소 요청. 제출된 작업과, 승인 뒤 문제를 발견한 작업에 보낼 수 있다.
+ * 문제가 있는 항목만 골라 다시 하게 한다. 고르지 않은 항목은 지난 사진을 그대로 쓴다.
+ * 요청은 이력에 쌓인다: 몇 번 반려됐고 어느 항목이었는지가 남는다.
  * '기타'가 아닌 사유의 메모는 버린다: 번역할 수 없는 자유 입력을 줄이려고 사유는 코드로 고르게 했다.
  */
-fun requestRedo(task: CleaningTask, reason: RedoReason, note: String?, now: Instant): TaskChange {
+fun requestRedo(task: CleaningTask, reason: RedoReason, note: String?, itemIds: List<String>, now: Instant): TaskChange {
     if (task.status != TaskStatus.SUBMITTED && task.status != TaskStatus.APPROVED) return refused(Refusal.NOT_SUBMITTED)
     val trimmed = note?.trim()
     if (reason == RedoReason.OTHER && trimmed.isNullOrEmpty()) return refused(Refusal.NOTE_REQUIRED)
+    val picked = itemIds.distinct()
+    if (picked.isEmpty()) return refused(Refusal.ITEMS_REQUIRED)
+    val known = task.checklist?.items?.map { it.id }
+    if (known != null && picked.any { it !in known }) return refused(Refusal.UNKNOWN_ITEM)
+    val request = RedoRequest(reason, if (reason == RedoReason.OTHER) trimmed else null, now, picked)
     return applied(
         task.copy(
             status = TaskStatus.REDO,
             approvedAt = null, // 승인 뒤 재청소면 승인 시각을 지운다
-            redo = RedoRequest(reason, if (reason == RedoReason.OTHER) trimmed else null, now),
+            redoHistory = task.redoHistory + request,
         ),
     )
 }

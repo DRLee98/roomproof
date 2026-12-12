@@ -15,7 +15,7 @@ import { Photo } from '../../ui/Photo.tsx'
 import s from './cleaner.module.css'
 import { failureText } from './failure.ts'
 import { captureVia, shrinkImage } from './photo.ts'
-import { checkInText } from './rooms.ts'
+import { checkInText, photoProgress } from './rooms.ts'
 
 /** 이 기기에서 고른 사진. 서버에 저장되기 전후로 화면에 먼저 보여 준다 */
 interface LocalShot {
@@ -46,8 +46,11 @@ export function RoomScreen({ L, now, board, state, worker, receive, autoStart, o
   const mine = task?.workerId === worker.id
   const owner = task && board.snapshot.workers.find((w) => w.id === task.workerId)
   // 재청소 요청을 받고 다시 시작하기 전에는 지금 사진이 곧 반려된 지난 사진이다
-  const pairs = task ? photoPairs(task, template).map((p) => (task.status === 'redo' ? { item: p.item, previous: p.evidence ?? p.previous } : p)) : []
-  const missing = pairs.filter((p) => !p.evidence).length
+  const pairs = task ? photoPairs(task, template).map((p) => (task.status === 'redo' ? { ...p, evidence: undefined, previous: p.evidence ?? p.previous } : p)) : []
+  // 일부만 다시 하는 재청소면 그 항목만 찍는다. 나머지는 지난 사진을 그대로 쓴다
+  const partial = pairs.some((p) => p.kept)
+  const progress = photoProgress(pairs)
+  const missing = progress.total - progress.done
   const arrival = arrivalOf(state)
   const minutesLeft = minutesUntil(arrival, now)
   // 직전 손님 퇴실 기록이 없는 시작 전 객실: 막지는 않고(기록이 늦게 들어올 수 있어서), 시작 전에 한 번 확인한다
@@ -163,6 +166,7 @@ export function RoomScreen({ L, now, board, state, worker, receive, autoStart, o
           <span className={s.bannerText}>
             <span>{t(L, 'worker.redoTitle')}</span>
             <span className={s.bannerSub}>{t(L, 'worker.redoReason', { reason: t(L, `redo.${redo.reason}`) })}</span>
+            {partial && <span className={s.bannerSub}>{t(L, 'worker.redoItems', { items: pairs.filter((p) => !p.kept).map((p) => t(L, p.item.labelKey)).join(', ') })}</span>}
             {redo.note && <span className={s.bannerSub}>{t(L, 'worker.redoNote', { note: redo.note })}</span>}
           </span>
         </div>
@@ -206,7 +210,7 @@ export function RoomScreen({ L, now, board, state, worker, receive, autoStart, o
       {pairs.length > 0 && (
         <div className={s.items}>
           {pairs.map((pair) => (
-            <ItemCard key={pair.item.id} L={L} pair={pair} shot={shotOf(pair.item.id)} working={!!working}
+            <ItemCard key={pair.item.id} L={L} pair={pair} shot={shotOf(pair.item.id)} working={!!working} retake={partial && !pair.kept}
               onPick={(file) => void pick(pair.item, file)}
               onRetry={() => { const shot = shots[pair.item.id]; if (shot) { setShots((p) => ({ ...p, [pair.item.id]: { ...shot, status: 'uploading' } })); send(pair.item.id, { ...shot, status: 'uploading' }) } }}
             />
@@ -229,7 +233,7 @@ export function RoomScreen({ L, now, board, state, worker, receive, autoStart, o
           ) : (
             <>
               <span className={s.footRow}>
-                <span>{missing > 0 ? t(L, 'worker.photosLeft', { count: missing }) : t(L, 'worker.photoCount', { done: pairs.length, total: pairs.length })}</span>
+                <span>{missing > 0 ? t(L, 'worker.photosLeft', { count: missing }) : t(L, 'worker.photoCount', progress)}</span>
                 {uploading && <span className={s.muted}>{t(L, 'worker.uploading')}</span>}
               </span>
               <button type="button" className={`rp-btn rp-btn--primary ${s.bigBtn}`} disabled={busy === 'submit' || uploading} onClick={() => void submit()}>
@@ -255,21 +259,23 @@ interface ItemCardProps {
   pair: PhotoPair
   shot?: LocalShot
   working: boolean
+  retake: boolean // 일부만 다시 하는 재청소에서 다시 찍을 항목
   onPick(file: File | undefined): void
   onRetry(): void
 }
 
-function ItemCard({ L, pair, shot, working, onPick, onRetry }: ItemCardProps) {
-  const { item, evidence, previous } = pair
+function ItemCard({ L, pair, shot, working, retake, onPick, onRetry }: ItemCardProps) {
+  const { item, evidence, previous, kept } = pair
   const label = t(L, item.labelKey)
   const has = !!evidence || shot?.status === 'sent'
   return (
-    <figure className={s.item}>
+    <figure className={`${s.item}${kept ? ` ${s.itemKept}` : ''}`}>
       <figcaption className={s.itemHead}>
         <span className={s.itemText}>
           <span className="label-md">{label}</span>
-          <span className={`caption ${s.muted}`}>{t(L, `${item.labelKey}.hint`)}</span>
+          <span className={`caption ${s.muted}`}>{t(L, kept ? 'worker.keptHint' : `${item.labelKey}.hint`)}</span>
         </span>
+        {retake && !has && <span className="rp-badge rp-badge--risk">{t(L, 'worker.retakeThis')}</span>}
         {has && <span className={s.itemDone}><Icon name="check-circle" size={20} label={t(L, 'status.submitted')} /></span>}
       </figcaption>
       <div className={s.pair}>
@@ -277,9 +283,9 @@ function ItemCard({ L, pair, shot, working, onPick, onRetry }: ItemCardProps) {
           <Photo src={item.referencePhotoUrl} alt={`${label} ${t(L, 'worker.reference')}`} />
           <span className="rp-ph__tag">{t(L, 'worker.reference')}</span>
         </div>
-        <Shot L={L} label={label} evidence={evidence} previous={working ? undefined : previous} shot={shot} onRetry={onRetry} />
+        <Shot L={L} label={label} evidence={evidence} previous={working && !kept ? undefined : previous} previousTag={kept ? 'worker.kept' : 'worker.lastRound'} shot={shot} onRetry={onRetry} />
       </div>
-      {working && (
+      {working && !kept && (
         <div className={s.actions}>
           <label className={`rp-btn rp-btn--${has ? 'secondary' : 'primary'} rp-btn--md ${s.fileBtn}`}>
             <Icon name="camera" size={18} /> {has ? t(L, 'worker.retake') : t(L, 'worker.takePhoto')}
@@ -293,7 +299,7 @@ function ItemCard({ L, pair, shot, working, onPick, onRetry }: ItemCardProps) {
 }
 
 /** 내 사진 칸: 이 기기 사진(올리는 중/실패) → 서버 사진 → 지난 회차 사진 → 빈칸 순으로 보여 준다 */
-function Shot({ L, label, evidence, previous, shot, onRetry }: { L: Locale; label: string; evidence?: PhotoPair['evidence']; previous?: PhotoPair['previous']; shot?: LocalShot; onRetry(): void }) {
+function Shot({ L, label, evidence, previous, previousTag, shot, onRetry }: { L: Locale; label: string; evidence?: PhotoPair['evidence']; previous?: PhotoPair['previous']; previousTag: string; shot?: LocalShot; onRetry(): void }) {
   if (shot) {
     return (
       <div className={`rp-ph${shot.via === 'file' ? ' rp-ph--flagged' : ''}`}>
@@ -323,8 +329,8 @@ function Shot({ L, label, evidence, previous, shot, onRetry }: { L: Locale; labe
   if (previous) {
     return (
       <div className="rp-ph">
-        <Photo key={previous.photoId} src={previous.photoUrl} alt={`${label} ${t(L, 'worker.lastRound')}`} />
-        <span className="rp-ph__tag">{t(L, 'worker.lastRound')}</span>
+        <Photo key={previous.photoId} src={previous.photoUrl} alt={`${label} ${t(L, previousTag)}`} />
+        <span className="rp-ph__tag">{t(L, previousTag)}</span>
       </div>
     )
   }

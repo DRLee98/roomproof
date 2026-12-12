@@ -8,7 +8,6 @@ import com.roomproof.domain.ChecklistTemplate
 import com.roomproof.domain.CleaningTask
 import com.roomproof.domain.Coded
 import com.roomproof.domain.Evidence
-import com.roomproof.domain.RedoReason
 import com.roomproof.domain.RedoRequest
 import com.roomproof.domain.Reservation
 import com.roomproof.domain.Room
@@ -40,6 +39,7 @@ private const val SEEDED_AT_KEY = "seeded_at"
 @Repository
 class BranchStore(private val jdbc: JdbcClient, private val json: JsonMapper) {
     private val itemsType = object : TypeReference<List<ChecklistItem>>() {}
+    private val idsType = object : TypeReference<List<String>>() {}
 
     fun rooms(branchId: String): List<Room> =
         jdbc.sql("select * from rooms where branch_id = :b order by name").param("b", branchId).query { rs, _ -> rs.room() }.list()
@@ -93,30 +93,32 @@ class BranchStore(private val jdbc: JdbcClient, private val json: JsonMapper) {
 
     /**
      * 작업을 저장한다. 읽은 뒤 다른 요청이 먼저 바꿨으면 ConcurrentUpdateException.
-     * 증빙은 추가만 하므로 before에 없던 뒷부분만 넣는다.
+     * 증빙과 재청소 요청 이력은 추가만 하므로 before에 없던 뒷부분만 넣는다.
      */
     fun saveTask(before: StoredTask, after: CleaningTask): StoredTask {
         val kept = before.task.evidence.size
         check(after.evidence.take(kept) == before.task.evidence) { "증빙은 추가만 할 수 있습니다" }
+        val keptRedo = before.task.redoHistory.size
+        check(after.redoHistory.take(keptRedo) == before.task.redoHistory) { "재청소 요청 이력은 추가만 할 수 있습니다" }
         val updated = jdbc.sql(
             """
             update cleaning_tasks set
               status = :status, scan_source = :scanSource, started_at = :startedAt, ended_at = :endedAt,
               checklist_template_id = :tplId, checklist_version = :tplVersion, checklist_locked_at = :lockedAt,
               checklist_items = cast(:items as jsonb),
-              redo_reason = :redoReason, redo_note = :redoNote, redo_requested_at = :redoAt,
               approved_at = :approvedAt, version = version + 1
             where id = :id and version = :version
             """,
         ).params(taskParams(after)).param("version", before.version).update()
         if (updated == 0) throw ConcurrentUpdateException(after.id)
         insertEvidence(after.id, after.evidence.drop(kept))
+        insertRedo(after.id, after.redoHistory.drop(keptRedo))
         return StoredTask(after, before.version + 1)
     }
 
     /** 데모 초기화: 모든 행을 지우고 시드를 넣는다 */
     fun replaceAll(seed: SeedData) {
-        jdbc.sql("truncate evidence, cleaning_tasks, reservations, checklist_templates, photos, workers, rooms, demo_meta").update()
+        jdbc.sql("truncate redo_requests, evidence, cleaning_tasks, reservations, checklist_templates, photos, workers, rooms, demo_meta").update()
         seed.rooms.forEach {
             jdbc.sql("insert into rooms (id, branch_id, name, type) values (:id, :b, :name, :type)")
                 .param("id", it.id).param("b", it.branchId).param("name", it.name).param("type", it.type.code).update()
@@ -143,13 +145,13 @@ class BranchStore(private val jdbc: JdbcClient, private val json: JsonMapper) {
             jdbc.sql(
                 """
                 insert into cleaning_tasks (id, room_id, worker_id, status, scan_source, started_at, ended_at,
-                  checklist_template_id, checklist_version, checklist_locked_at, checklist_items,
-                  redo_reason, redo_note, redo_requested_at, approved_at)
+                  checklist_template_id, checklist_version, checklist_locked_at, checklist_items, approved_at)
                 values (:id, :roomId, :workerId, :status, :scanSource, :startedAt, :endedAt,
-                  :tplId, :tplVersion, :lockedAt, cast(:items as jsonb), :redoReason, :redoNote, :redoAt, :approvedAt)
+                  :tplId, :tplVersion, :lockedAt, cast(:items as jsonb), :approvedAt)
                 """,
             ).params(taskParams(it)).param("roomId", it.roomId).param("workerId", it.workerId).update()
             insertEvidence(it.id, it.evidence)
+            insertRedo(it.id, it.redoHistory)
         }
         jdbc.sql("insert into demo_meta (key, value) values (:k, :v)").param("k", SEEDED_AT_KEY).param("v", seed.seededAt.toString()).update()
     }
@@ -165,7 +167,19 @@ class BranchStore(private val jdbc: JdbcClient, private val json: JsonMapper) {
             .query { rs, _ ->
                 rs.getString("task_id") to Evidence(rs.getString("item_id"), rs.getString("photo_id"), rs.instant("captured_at")!!, rs.code("captured_via"))
             }.list().groupBy({ it.first }, { it.second })
-        return rows.map { it.copy(task = it.task.copy(evidence = evidence[it.task.id].orEmpty())) }
+        val redo = jdbc.sql("select * from redo_requests where task_id in (:ids) order by seq").param("ids", rows.map { it.task.id })
+            .query { rs, _ ->
+                rs.getString("task_id") to RedoRequest(
+                    rs.code("reason"), rs.getString("note"), rs.instant("requested_at")!!, json.readValue(rs.getString("item_ids"), idsType),
+                )
+            }.list().groupBy({ it.first }, { it.second })
+        return rows.map { it.copy(task = it.task.copy(evidence = evidence[it.task.id].orEmpty(), redoHistory = redo[it.task.id].orEmpty())) }
+    }
+
+    private fun insertRedo(taskId: String, list: List<RedoRequest>) = list.forEach {
+        jdbc.sql("insert into redo_requests (task_id, reason, note, item_ids, requested_at) values (:t, :reason, :note, cast(:items as jsonb), :at)")
+            .param("t", taskId).param("reason", it.reason.code).param("note", it.note).param("items", json.writeValueAsString(it.itemIds))
+            .param("at", it.requestedAt.sql()).update()
     }
 
     private fun insertEvidence(taskId: String, list: List<Evidence>) = list.forEach {
@@ -184,9 +198,6 @@ class BranchStore(private val jdbc: JdbcClient, private val json: JsonMapper) {
         "tplVersion" to t.checklist?.version,
         "lockedAt" to t.checklist?.lockedAt.sql(),
         "items" to t.checklist?.items?.let(json::writeValueAsString),
-        "redoReason" to t.redo?.reason?.code,
-        "redoNote" to t.redo?.note,
-        "redoAt" to t.redo?.requestedAt.sql(),
         "approvedAt" to t.approvedAt.sql(),
     )
 
@@ -205,7 +216,6 @@ class BranchStore(private val jdbc: JdbcClient, private val json: JsonMapper) {
     private fun ResultSet.taskRow(): StoredTask {
         val startedAt = instant("started_at")
         val lockedAt = instant("checklist_locked_at")
-        val redoAt = instant("redo_requested_at")
         val task = CleaningTask(
             id = getString("id"),
             roomId = getString("room_id"),
@@ -215,7 +225,6 @@ class BranchStore(private val jdbc: JdbcClient, private val json: JsonMapper) {
             checklist = lockedAt?.let {
                 ChecklistSnapshot(getString("checklist_template_id"), getInt("checklist_version"), json.readValue(getString("checklist_items"), itemsType), it)
             },
-            redo = redoAt?.let { RedoRequest(code<RedoReason>("redo_reason"), getString("redo_note"), it) },
             approvedAt = instant("approved_at"),
         )
         return StoredTask(task, getLong("version"))

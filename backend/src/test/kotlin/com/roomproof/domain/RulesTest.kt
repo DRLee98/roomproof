@@ -121,8 +121,17 @@ class RulesTest {
 
         @Test
         fun `입실 지연 기간(6시간)이 지나면 지난 입실을 놓고 다음 입실로`() {
-            val long = reservation(id = "res-long", checkIn = at(-360), checkOut = at(600))
+            val long = reservation(id = "res-long", checkIn = at(-360), checkOut = at(600), guideSentAt = at(-400))
             assertEquals("res-next", arrivalFor(ctx(task(TaskStatus.SUBMITTED), listOf(long, upcoming)))?.id)
+        }
+
+        @Test
+        fun `6시간이 지나도 안내를 안 보냈으면 체크인 마감까지 그 예약이 기준, 입실 지연은 아님`() {
+            val long = reservation(id = "res-long", checkIn = at(-360), checkOut = at(600), guideDueAt = at(-420))
+            val c = ctx(task(TaskStatus.SUBMITTED), listOf(long, upcoming))
+            assertEquals("res-long", arrivalFor(c)?.id)
+            assertEquals(0, ArrivalOverdue.evaluate(c).size)
+            assertEquals(listOf("res-long"), GuideNotSent.evaluate(c).map { it.params["reservationId"] })
         }
 
         @Test
@@ -197,15 +206,43 @@ class RulesTest {
         }
 
         @Test
-        fun `체크인 직후(유예 6시간 이내)에는 계속 위험`() {
-            val r = reservation(checkIn = at(-60), guideDueAt = at(-240))
+        fun `체크인 6시간 뒤라도 그날 체크인 마감(밤 12시) 전이면 계속 위험`() {
+            // NOW = KST 14:00, 체크인 KST 08:00
+            val r = reservation(checkIn = at(-360), checkOut = at(1440), guideDueAt = at(-540))
             assertEquals(1, GuideNotSent.evaluate(ctx(reservations = listOf(r))).size)
         }
 
         @Test
-        fun `체크인 후 유예 시간이 지나면 투숙 중이어도 신호 없음`() {
-            val r = reservation(checkIn = at(-360), checkOut = at(1440), guideDueAt = at(-540))
+        fun `체크인 마감이 지나면 투숙 중이어도 신호 없음`() {
+            // 어제 KST 15:00 체크인 → 마감은 오늘 KST 00:00
+            val r = reservation(checkIn = at(-23 * 60), checkOut = at(1440), guideDueAt = at(-24 * 60))
             assertEquals(0, GuideNotSent.evaluate(ctx(reservations = listOf(r))).size)
+        }
+
+        @Test
+        fun `마감 시각 정각에 거둔다`() {
+            val r = reservation(checkIn = at(-23 * 60 + 14 * 60 - 1), guideDueAt = at(-600))
+            val cutoff = checkInDeadline(r, RuleConfig.DEFAULT)
+            assertEquals(at(10 * 60), cutoff) // 오늘 KST 24:00
+            val justBefore = ctx(reservations = listOf(r)).copy(now = cutoff.minusSeconds(1))
+            assertEquals(1, GuideNotSent.evaluate(justBefore).size)
+            assertEquals(0, GuideNotSent.evaluate(justBefore.copy(now = cutoff)).size)
+        }
+
+        @Test
+        fun `마감보다 늦은 체크인이면 체크인 시각까지 알린다`() {
+            val late = RuleConfig.DEFAULT.copy(checkInCutoffHour = 13) // 체크인 KST 14:30 > 마감 13:00
+            val r = reservation(checkIn = at(30), guideDueAt = at(-10))
+            assertEquals(at(30), checkInDeadline(r, late))
+        }
+
+        @Test
+        fun `발송 예정 시각부터 1시간마다 다시 알림 번호가 올라간다`() {
+            fun reminderAt(dueMinutesAgo: Int) =
+                GuideNotSent.evaluate(ctx(reservations = listOf(reservation(guideDueAt = at(-dueMinutesAgo))))).single().params["reminder"]
+            assertEquals(0, reminderAt(59))
+            assertEquals(1, reminderAt(60))
+            assertEquals(2, reminderAt(150))
         }
     }
 
@@ -317,6 +354,31 @@ class RulesTest {
             val f = EvidenceGaps.evaluate(ctx(task(evidence = ev)))
             assertEquals(listOf("finding.evidenceMissing" to 1), f.map { it.reasonKey to it.params["count"] })
         }
+
+        // 지난 회차(-60~-45분) 사진 셋, -35분에 욕실만 다시 요청, -30분에 다시 시작
+        private val bathOnly = listOf(RedoRequest(RedoReason.BATHROOM_WET, null, at(-35), listOf("bath")))
+        private val firstRound = listOf(evidence("bed", -55), evidence("bath", -50), evidence("trash", -46))
+
+        @Test
+        fun `일부 항목만 다시 하는 회차는 그 항목 사진만 있으면 된다`() {
+            val t = task(evidence = firstRound + evidence("bath", -10), redoHistory = bathOnly)
+            assertEquals(0, EvidenceGaps.evaluate(ctx(t)).size)
+            assertEquals(setOf("bath"), t.requiredItemIds(template.items))
+            assertEquals(mapOf("bed" to at(-55), "trash" to at(-46)), t.carriedEvidence(template.items).mapValues { it.value.capturedAt })
+        }
+
+        @Test
+        fun `일부 항목만 다시 하는 회차에서 그 항목 사진이 없으면 누락 1장`() {
+            val f = EvidenceGaps.evaluate(ctx(task(evidence = firstRound, redoHistory = bathOnly)))
+            assertEquals(listOf("finding.evidenceMissing" to 1), f.map { it.reasonKey to it.params["count"] })
+        }
+
+        @Test
+        fun `요청한 뒤 아직 다시 시작하지 않았으면 재청소 회차가 아니다`() {
+            val t = task(TaskStatus.REDO, scan = ScanRecord(ScanSource.QR, at(-60), at(-45)), evidence = firstRound, redoHistory = bathOnly)
+            assertNull(t.redoRound())
+            assertEquals(setOf("bed", "bath", "trash"), t.requiredItemIds(template.items))
+        }
     }
 
     @Nested
@@ -350,6 +412,15 @@ class RulesTest {
             for (status in listOf(TaskStatus.APPROVED, TaskStatus.REDO)) {
                 assertEquals(0, DurationOutlier.evaluate(ctx(task(status, scan = fast))).size, status.code)
             }
+        }
+
+        @Test
+        fun `일부 항목만 다시 한 회차는 걸린 시간을 보지 않고, 전체를 다시 한 회차는 본다`() {
+            val partial = listOf(RedoRequest(RedoReason.DUST, null, at(-10), listOf("bath")))
+            val whole = listOf(RedoRequest(RedoReason.DUST, null, at(-10), listOf("bed", "bath", "trash")))
+            val fast = ScanRecord(ScanSource.QR, at(-5), at(0))
+            assertEquals(0, DurationOutlier.evaluate(ctx(task(scan = fast, redoHistory = partial))).size)
+            assertEquals(listOf(RuleId.TOO_FAST), DurationOutlier.evaluate(ctx(task(scan = fast, redoHistory = whole))).map { it.ruleId })
         }
 
         @Test

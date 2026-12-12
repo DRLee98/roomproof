@@ -44,7 +44,8 @@ fun task(
     evidence: List<Evidence> = listOf(evidence("bed", -25), evidence("bath", -15), evidence("trash", -2)),
     checklist: ChecklistSnapshot? = null,
     approvedAt: Instant? = null,
-) = CleaningTask("t-1", room.id, "w-1", status, scan, checklist, evidence, approvedAt = approvedAt)
+    redoHistory: List<RedoRequest> = emptyList(),
+) = CleaningTask("t-1", room.id, "w-1", status, scan, checklist, evidence, redoHistory = redoHistory, approvedAt = approvedAt)
 
 fun ctx(
     task: CleaningTask? = null,

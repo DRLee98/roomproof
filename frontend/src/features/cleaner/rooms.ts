@@ -4,7 +4,7 @@
 
 import type { ChecklistTemplate, Locale, Reservation, RoomState, TaskStatus, Worker } from '../../api/types.ts'
 import { t } from '../../i18n/index.ts'
-import { arrivalOf, isPassed, minutesUntil, notCheckedOut, photoPairs } from '../../lib/rooms.ts'
+import { arrivalOf, isPassed, minutesUntil, notCheckedOut, photoPairs, type PhotoPair } from '../../lib/rooms.ts'
 import { formatClock } from '../../lib/time.ts'
 
 export interface CleanerRow {
@@ -59,7 +59,7 @@ export function cleanerBoard(input: { now: Date; rooms: RoomState[]; workers: Wo
       arrival,
       passed: isPassed(arrival, input.now),
       minutesToArrival: minutesUntil(arrival, input.now),
-      photos: pairs && task.status !== 'redo' ? { done: pairs.filter((p) => p.evidence).length, total: pairs.length } : undefined,
+      photos: pairs && task.status !== 'redo' ? photoProgress(pairs) : undefined,
       notCheckedOut: task?.status === 'assigned' ? notCheckedOut(state, input.now) : undefined,
     }
   })
@@ -67,6 +67,12 @@ export function cleanerBoard(input: { now: Date; rooms: RoomState[]; workers: Wo
   const others = rows.filter((r) => !r.mine).sort(byArrival)
   const todo = mine.filter((r) => TODO_STATUSES.includes(r.state.task!.status))
   return { mine, others, next: todo[0], left: todo.length }
+}
+
+/** 이번 회차에 찍어야 할 항목 중 찍은 수. 일부만 다시 하는 재청소면 그 항목만 센다 */
+export function photoProgress(pairs: readonly PhotoPair[]): { done: number; total: number } {
+  const todo = pairs.filter((p) => !p.kept)
+  return { done: todo.filter((p) => p.evidence).length, total: todo.length }
 }
 
 /** 입실 안내 문구: "14:20 입실까지 30분", 지났으면 "14:20 입실 · 20분 지남" */

@@ -4,7 +4,8 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { describe, it } from 'node:test'
 import { captureVia, LIVE_WINDOW_MS } from '../src/features/cleaner/photo.ts'
-import { checkInText, cleanerBoard } from '../src/features/cleaner/rooms.ts'
+import { checkInText, cleanerBoard, photoProgress } from '../src/features/cleaner/rooms.ts'
+import { photoPairs } from '../src/lib/rooms.ts'
 import { NOW, at, evidence, finding, reservation, roomState, snapshot, task, template } from './fixtures.ts'
 
 const names = (rows: { state: { room: { name: string } } }[]) => rows.map((r) => r.state.room.name)
@@ -155,5 +156,19 @@ describe('청소자 사진 입력', () => {
     const inputs = src.match(/<input type="file"[^>]*>/g) ?? []
     assert.equal(inputs.length, 1)
     assert.match(inputs[0], /capture="environment"/)
+  })
+})
+
+describe('부분 재청소 진행률', () => {
+  it('일부만 다시 하는 회차는 그 항목만 센다', () => {
+    const redo = { reason: 'bathroom_wet' as const, requestedAt: at(-35), itemIds: ['bath'] }
+    const t = task({ status: 'in_progress', redo, scan: { source: 'qr', startedAt: at(-30) }, evidence: [evidence('bed', -55, { current: false })] })
+    assert.deepEqual(photoProgress(photoPairs(t, template)), { done: 0, total: 1 })
+    const done = { ...t, evidence: [...t.evidence, evidence('bath', -10)] }
+    assert.deepEqual(photoProgress(photoPairs(done, template)), { done: 1, total: 1 })
+  })
+  it('처음 청소는 점검표 전체를 센다', () => {
+    const t = task({ status: 'in_progress', scan: { source: 'qr', startedAt: at(-30) }, evidence: [evidence('bed', -10)] })
+    assert.deepEqual(photoProgress(photoPairs(t, template)), { done: 1, total: 4 })
   })
 })

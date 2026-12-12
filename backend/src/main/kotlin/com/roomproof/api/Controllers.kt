@@ -31,7 +31,7 @@ data class ScanBody(val workerId: String, val source: String = "qr")
 
 data class WorkerBody(val workerId: String)
 
-data class RedoBody(val reason: String, val note: String? = null)
+data class RedoBody(val reason: String, val note: String? = null, val itemIds: List<String> = emptyList())
 
 /** 올릴 수 있는 사진 형식. SVG는 스크립트를 담을 수 있어 받지 않는다 */
 private val PHOTO_TYPES = setOf("image/jpeg", "image/png", "image/webp", "image/heic", "image/heif", "image/gif")
@@ -82,7 +82,7 @@ class ManagerController(private val commands: TaskCommands, private val publishe
     @PostMapping("/tasks/{taskId}/redo")
     fun redo(@PathVariable taskId: String, @RequestBody body: RedoBody): BoardEventDto {
         val reason = codeOf<RedoReason>(body.reason) ?: throw BadRequestException("알 수 없는 재청소 사유: ${body.reason}")
-        return publisher.publishRoom(commands.redo(taskId, reason, body.note))
+        return publisher.publishRoom(commands.redo(taskId, reason, body.note, body.itemIds))
     }
 }
 

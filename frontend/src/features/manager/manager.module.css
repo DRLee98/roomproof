@@ -23,6 +23,8 @@
 .main { min-width: 0; padding: var(--space-2); padding-left: 0; }
 .surface { min-height: calc(100vh - 16px); background: var(--surface); border-radius: 14px; display: flex; flex-direction: column; overflow: hidden; }
 .header { min-height: 56px; flex-shrink: 0; padding: var(--space-2) var(--space-5); display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--space-4); row-gap: var(--space-1); border-bottom: 1px solid var(--line); }
+.guideBar { position: relative; isolation: isolate; flex-shrink: 0; padding: var(--space-2) var(--space-5); display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); background: var(--critical-soft); color: var(--critical-text); border-bottom: 1px solid var(--line); }
+.guideRooms { display: flex; flex-wrap: wrap; gap: var(--space-1); }
 .headerTitle { display: flex; flex-direction: column; }
 .filters { display: flex; gap: var(--space-1); }
 .clock { margin-left: auto; color: var(--text-tertiary); font-variant-numeric: tabular-nums; }

@@ -10,7 +10,7 @@ import { formatClock } from '../../lib/time.ts'
 import { serverNow, type LiveBoard } from '../../live/boardState.ts'
 import { useLiveBoard, type Connection } from '../../live/useLiveBoard.ts'
 import { Icon } from '../../ui/Icon.tsx'
-import { actionKey, buildBoard, photoPairs, summarizeTask, type BoardRow } from './board.ts'
+import { actionKey, buildBoard, guidePending, photoPairs, summarizeTask, type BoardRow } from './board.ts'
 import s from './manager.module.css'
 import { Photo } from '../../ui/Photo.tsx'
 import { BoardSkeleton, DurationBar, ListRow } from './parts.tsx'
@@ -29,6 +29,7 @@ function failureText(error: unknown): string {
   console.error(error)
   if (!(error instanceof ApiError)) return t(L, 'common.requestFailed')
   if (error.code === 'note-required') return t(L, 'manager.noteRequired')
+  if (error.code === 'items-required') return t(L, 'manager.itemsRequired')
   // 다른 매니저가 먼저 결정했거나 청소자가 그사이 상태를 바꿨다. 화면은 웹소켓으로 이미 최신이다
   if (error.code === 'conflict' || error.code === 'not-submitted') return t(L, 'manager.conflict')
   return t(L, 'common.requestFailed')
@@ -62,6 +63,7 @@ function ManagerBoard({ live, connection, receive }: { live: LiveBoard; connecti
   const showCalm = filter === 'all'
   const all = [...board.attention, ...board.arriving, ...board.quiet]
   const selected = all.find((r) => r.room.id === selectedId) ?? attention[0] ?? board.arriving[0] ?? all[0]
+  const guideRows = guidePending(board)
 
   const select = (roomId: string) => {
     setSelectedId(roomId)
@@ -147,6 +149,8 @@ function ManagerBoard({ live, connection, receive }: { live: LiveBoard; connecti
             <time className={`label-md ${s.clock}`} dateTime={now.toISOString()}>{formatClock(now)}</time>
           </header>
 
+          {guideRows.length > 0 && <GuideBar rows={guideRows} flashKey={guideRows.map((r) => live.changedAt[r.room.id] ?? 0).join()} onSelect={select} />}
+
           <div className={s.columns}>
             <section className={s.list} aria-label={t(L, 'manager.roomList')}>
               <h2 id="attention" className={`label-sm ${s.sectionTitle}`}>
@@ -185,6 +189,24 @@ function ManagerBoard({ live, connection, receive }: { live: LiveBoard; connecti
           </div>
         </div>
       </main>
+    </div>
+  )
+}
+
+/** 출입 안내를 아직 안 보낸 객실을 안내를 보낼 때까지 화면 위에 고정한다. 매시간 다시 알림이 오면 띠도 다시 강조된다 */
+function GuideBar({ rows, flashKey, onSelect }: { rows: BoardRow[]; flashKey: string; onSelect(roomId: string): void }) {
+  return (
+    <div className={s.guideBar} role="alert">
+      <span key={flashKey} className="rp-finding__flash" aria-hidden="true" />
+      <Icon name="alert" size={18} />
+      <span className="label-md">{t(L, 'manager.guideBar', { count: rows.length })}</span>
+      <span className={s.guideRooms}>
+        {rows.map((r) => (
+          <button key={r.room.id} type="button" className="rp-btn rp-btn--quiet rp-btn--sm" onClick={() => onSelect(r.room.id)}>
+            {t(L, 'common.room', { name: r.room.name })}
+          </button>
+        ))}
+      </span>
     </div>
   )
 }
@@ -262,6 +284,7 @@ function Detail({ row, now, live, receive }: { row: BoardRow; now: Date; live: L
   const { passed } = row
   const [reason, setReason] = useState<RedoReason>()
   const [note, setNote] = useState('')
+  const [items, setItems] = useState<string[]>([]) // 다시 할 항목
   const [notice, setNotice] = useState<Notice>()
   const [pending, setPending] = useState<'approve' | 'redo'>()
 
@@ -277,6 +300,7 @@ function Detail({ row, now, live, receive }: { row: BoardRow; now: Date; live: L
       receive(await call())
       setReason(undefined)
       setNote('')
+      setItems([])
       setNotice({ kind: 'done', text: done })
     } catch (error) {
       setNotice({ kind: 'error', text: failureText(error) })
@@ -287,9 +311,12 @@ function Detail({ row, now, live, receive }: { row: BoardRow; now: Date; live: L
   const onApprove = () => task && void send('approve', () => api.approve(task.id), t(L, 'manager.approved'))
   const onRedo = () => {
     if (!task || !reason) return
+    if (items.length === 0) return setNotice({ kind: 'error', text: t(L, 'manager.itemsRequired') })
     if (reason === 'other' && !note.trim()) return setNotice({ kind: 'error', text: t(L, 'manager.noteRequired') })
-    void send('redo', () => api.redo(task.id, reason, reason === 'other' ? note : undefined), t(L, 'manager.redoSent', { room: roomLabel }))
+    void send('redo', () => api.redo(task.id, reason, items, reason === 'other' ? note : undefined), t(L, 'manager.redoSent', { room: roomLabel }))
   }
+  const pairs = task ? photoPairs(task, template) : []
+  const toggleItem = (id: string) => setItems((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]))
 
   const decidable = canApprove || canRequestRedo
 
@@ -369,7 +396,7 @@ function Detail({ row, now, live, receive }: { row: BoardRow; now: Date; live: L
 
           <div className={s.fact}>
             <h3 className={`label-sm ${s.factLabel}`} style={{ margin: 0 }}>{t(L, 'manager.timeline')}</h3>
-            {task ? <Timeline task={task} /> : <span className={`body-md ${s.muted}`}>{t(L, 'manager.noTask')}</span>}
+            {task ? <Timeline task={task} itemLabel={(id) => itemLabel(pairs, id)} /> : <span className={`body-md ${s.muted}`}>{t(L, 'manager.noTask')}</span>}
             {summary?.minutes !== undefined && <DurationBar minutes={summary.minutes} baseline={summary.baseline} ratios={live.snapshot.durationRatios} />}
           </div>
         </div>
@@ -378,8 +405,10 @@ function Detail({ row, now, live, receive }: { row: BoardRow; now: Date; live: L
           <section aria-labelledby="compare-title" style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
             <h3 id="compare-title" className="title-md" style={{ margin: 0 }}>{t(L, 'manager.compare')}</h3>
             <div className={s.photos}>
-              {photoPairs(task, template).map(({ item, evidence }) => {
+              {pairs.map(({ item, evidence: taken, previous, kept }) => {
                 const label = t(L, item.labelKey)
+                // 일부만 다시 한 재청소: 다시 하지 않은 항목은 지난 회차 사진을 그대로 쓴다
+                const evidence = kept && !taken ? previous : taken
                 const flagged = evidence?.capturedVia === 'file'
                 return (
                   <figure key={item.id} className={s.slot}>
@@ -395,7 +424,7 @@ function Detail({ row, now, live, receive }: { row: BoardRow; now: Date; live: L
                       {evidence ? (
                         <div className={`rp-ph${flagged ? ' rp-ph--flagged' : ''}`}>
                           <Photo key={evidence.photoId} src={evidence.photoUrl} alt={`${label} ${t(L, 'manager.taken')}`} />
-                          <span className="rp-ph__tag">{t(L, 'manager.taken')}</span>
+                          <span className="rp-ph__tag">{t(L, kept && !taken ? 'manager.kept' : 'manager.taken')}</span>
                           {flagged && <span className="rp-ph__tag rp-ph__tag--right"><Icon name="image" size={14} /> {t(L, 'manager.fromFile')}</span>}
                           <span className="rp-ph__stamp">{formatClock(evidence.capturedAt)}</span>
                         </div>
@@ -417,6 +446,16 @@ function Detail({ row, now, live, receive }: { row: BoardRow; now: Date; live: L
         <div className={s.foot}>
           <div className={s.footMain}>
             <fieldset className="rp-reasons">
+              <legend className="rp-reasons__label">{t(L, 'manager.pickItems')}</legend>
+              <div className="rp-reasons__list">
+                {pairs.map(({ item }) => (
+                  <button key={item.id} type="button" role="checkbox" className="rp-chip" aria-checked={items.includes(item.id)} onClick={() => toggleItem(item.id)}>
+                    {t(L, item.labelKey)}
+                  </button>
+                ))}
+              </div>
+            </fieldset>
+            <fieldset className="rp-reasons">
               <legend className="rp-reasons__label">{t(L, 'manager.pickReason')}</legend>
               <div className="rp-reasons__list" role="radiogroup">
                 {REDO_REASONS.map((r) => (
@@ -435,7 +474,7 @@ function Detail({ row, now, live, receive }: { row: BoardRow; now: Date; live: L
             <p className={`caption ${notice?.kind === 'done' ? s.statusDone : notice?.kind === 'error' ? s.statusError : s.status}`} role="status">{notice?.text}</p>
           </div>
           <div className={s.footButtons}>
-            <button type="button" className="rp-btn rp-btn--secondary rp-btn--md" disabled={pending !== undefined || !reason} onClick={onRedo}>
+            <button type="button" className="rp-btn rp-btn--secondary rp-btn--md" disabled={pending !== undefined || !reason || items.length === 0} onClick={onRedo}>
               <Icon name="redo" size={18} /> {pending === 'redo' ? t(L, 'common.sending') : t(L, 'manager.requestRedo')}
             </button>
             {canApprove && (
@@ -453,16 +492,23 @@ function Detail({ row, now, live, receive }: { row: BoardRow; now: Date; live: L
   )
 }
 
-function Timeline({ task }: { task: CleaningTask }) {
+function itemLabel(pairs: { item: { id: string; labelKey: string } }[], id: string): string {
+  const item = pairs.find((p) => p.item.id === id)?.item
+  return item ? t(L, item.labelKey) : id
+}
+
+function Timeline({ task, itemLabel }: { task: CleaningTask; itemLabel(id: string): string }) {
   const events: { at: string; text: string }[] = []
   if (task.scan) events.push({ at: task.scan.startedAt, text: t(L, 'manager.started') })
   const shots = task.evidence.filter((e) => e.current).sort((a, b) => Date.parse(a.capturedAt) - Date.parse(b.capturedAt))
   if (shots.length > 0) events.push({ at: shots[0].capturedAt, text: t(L, 'manager.photosTaken', { count: shots.length }) })
   if (task.scan?.endedAt) events.push({ at: task.scan.endedAt, text: t(L, 'manager.submittedEvent') })
   if (task.approvedAt) events.push({ at: task.approvedAt, text: t(L, 'manager.approvedEvent') })
-  if (task.redo) {
-    const reason = t(L, `redo.${task.redo.reason}`)
-    events.push({ at: task.redo.requestedAt, text: t(L, 'manager.redoEvent', { reason: task.redo.note ? `${reason} "${task.redo.note}"` : reason }) })
+  // 재청소 요청은 모두 남긴다. 몇 번째 요청에서 어떤 항목을 다시 했는지 이력으로 본다
+  for (const redo of task.redoHistory) {
+    const reason = t(L, `redo.${redo.reason}`)
+    const items = redo.itemIds.map(itemLabel).join(', ')
+    events.push({ at: redo.requestedAt, text: t(L, 'manager.redoEvent', { reason: redo.note ? `${reason} "${redo.note}"` : reason, items }) })
   }
   events.sort((a, b) => Date.parse(a.at) - Date.parse(b.at))
   if (events.length === 0) return <span className={`body-md ${s.muted}`}>{t(L, 'status.assigned')}</span>

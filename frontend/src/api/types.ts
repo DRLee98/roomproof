@@ -95,6 +95,7 @@ export interface RedoRequest {
   reason: RedoReason
   note?: string
   requestedAt: string
+  itemIds: string[] // 다시 할 항목. 나머지 항목은 지난 회차 사진을 그대로 쓴다
 }
 
 export interface CleaningTask {
@@ -104,7 +105,8 @@ export interface CleaningTask {
   scan?: ScanRecord
   checklist?: ChecklistSnapshot
   evidence: Evidence[]
-  redo?: RedoRequest
+  redo?: RedoRequest // 마지막 재청소 요청
+  redoHistory: RedoRequest[] // 재청소 요청 이력, 요청 순
   approvedAt?: string
   version: number
 }

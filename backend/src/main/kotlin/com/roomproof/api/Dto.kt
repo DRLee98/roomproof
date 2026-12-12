@@ -8,6 +8,7 @@ import com.roomproof.app.RoomSnapshot
 import com.roomproof.domain.ChecklistItem
 import com.roomproof.domain.ChecklistTemplate
 import com.roomproof.domain.Finding
+import com.roomproof.domain.RedoRequest
 import com.roomproof.domain.Reservation
 import com.roomproof.domain.RoomType
 import com.roomproof.store.StoredTask
@@ -24,7 +25,8 @@ data class ChecklistDto(val templateId: String, val version: Int, val lockedAt: 
 /** current: 이번 회차 사진인지. 재청소로 다시 시작하면 지난 회차 사진은 false */
 data class EvidenceDto(val itemId: String, val photoId: String, val photoUrl: String?, val capturedAt: Instant, val capturedVia: String, val current: Boolean)
 
-data class RedoDto(val reason: String, val note: String?, val requestedAt: Instant)
+/** itemIds: 다시 할 점검 항목. 비어 있으면 전체 */
+data class RedoDto(val reason: String, val note: String?, val requestedAt: Instant, val itemIds: List<String>)
 
 data class TaskDto(
     val id: String,
@@ -33,7 +35,8 @@ data class TaskDto(
     val scan: ScanDto?,
     val checklist: ChecklistDto?,
     val evidence: List<EvidenceDto>,
-    val redo: RedoDto?,
+    val redo: RedoDto?, // 마지막 요청
+    val redoHistory: List<RedoDto>, // 요청 이력, 요청 순
     val approvedAt: Instant?,
     val version: Long,
 )
@@ -91,6 +94,8 @@ private fun Reservation.toDto() = ReservationDto(id, checkIn, checkOut, actualCh
 
 fun Finding.toDto() = FindingDto(ruleId.code, severity.code, taskId, reasonKey, params)
 
+private fun RedoRequest.toDto() = RedoDto(reason.code, note, requestedAt, itemIds)
+
 private fun StoredTask.toDto(urls: PhotoUrls): TaskDto {
     val round = task.roundEvidence().toSet()
     return TaskDto(
@@ -100,7 +105,8 @@ private fun StoredTask.toDto(urls: PhotoUrls): TaskDto {
         scan = task.scan?.let { ScanDto(it.source.code, it.startedAt, it.endedAt) },
         checklist = task.checklist?.let { c -> ChecklistDto(c.templateId, c.version, c.lockedAt, c.items.map { it.toDto(urls) }) },
         evidence = task.evidence.map { EvidenceDto(it.itemId, it.photoId, urls[it.photoId], it.capturedAt, it.capturedVia.code, it in round) },
-        redo = task.redo?.let { RedoDto(it.reason.code, it.note, it.requestedAt) },
+        redo = task.redo?.toDto(),
+        redoHistory = task.redoHistory.map { it.toDto() },
         approvedAt = task.approvedAt,
         version = version,
     )

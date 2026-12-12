@@ -9,6 +9,7 @@ import com.roomproof.domain.Reservation
 import com.roomproof.domain.Room
 import com.roomproof.domain.RuleConfig
 import com.roomproof.domain.TaskStatus
+import com.roomproof.domain.checkInDeadline
 import java.time.Duration
 import java.time.Instant
 
@@ -47,13 +48,23 @@ internal fun dueArrival(reservations: List<Reservation>, now: Instant, window: D
  * 이 객실이 맞춰야 할 입실(기준 예약). 두 화면은 "몇 시 입실"을 이 값 하나로 보여 준다.
  * 입실 시각이 지났어도(입실 지연 기간 안) 입실 준비가 끝나기 전이면 그 손님이 기준이다. 문 앞이나 객실 안에 있을 수 있다.
  * 입실 준비가 끝났다 = 청소가 승인됐고 출입 안내도 보냈다. 끝났거나 지난 입실이 없으면 다음 입실.
+ * 입실 지연 기간이 지났어도 출입 안내를 아직 안 보냈으면 체크인 마감까지는 그 예약이 기준이다(안내 미발송이 그 예약을 말한다).
  * 입실 지연 규칙도 이 값을 써서, 그 판정이 있으면 기준 예약과 늘 같은 예약을 가리킨다.
  */
 fun arrivalFor(ctx: EvalContext): Reservation? {
     val due = dueArrival(ctx.reservations, ctx.now, Duration.ofMinutes(ctx.config.arrivalOverdueWindowMinutes))
     val ready = ctx.task?.status == TaskStatus.APPROVED && due?.guideSentAt != null
-    return due?.takeUnless { ready } ?: nextArrival(ctx.reservations, ctx.now)
+    return due?.takeUnless { ready } ?: guidePendingArrival(ctx) ?: nextArrival(ctx.reservations, ctx.now)
 }
+
+/** 입실 시각이 지났고 출입 안내를 아직 안 보낸 예약 중 가장 최근 것. 체크인 마감 전이고 투숙 중일 때만 */
+private fun guidePendingArrival(ctx: EvalContext): Reservation? =
+    ctx.reservations
+        .filter {
+            !it.checkIn.isAfter(ctx.now) && it.guideSentAt == null && it.checkOut.isAfter(ctx.now) &&
+                checkInDeadline(it, ctx.config).isAfter(ctx.now)
+        }
+        .maxByOrNull { it.checkIn }
 
 /** 주어진 예약 바로 앞에 입실한 예약 (직전 투숙). 그보다 오래된 예약은 보지 않는다 */
 internal fun previousStay(reservations: List<Reservation>, next: Reservation): Reservation? =

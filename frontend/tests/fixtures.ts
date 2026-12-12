@@ -23,7 +23,8 @@ export function evidence(itemId: string, minutes: number, over: Partial<Evidence
 }
 
 export function task(over: Partial<CleaningTask> = {}): CleaningTask {
-  return { id: 't-1', workerId: 'w-1', status: 'assigned', evidence: [], version: 0, ...over }
+  // redo만 주면 이력도 그 요청 하나로 맞춘다 (서버는 redo를 이력의 마지막으로 보낸다)
+  return { id: 't-1', workerId: 'w-1', status: 'assigned', evidence: [], version: 0, redoHistory: over.redo ? [over.redo] : [], ...over }
 }
 
 export function finding(over: Partial<Finding> = {}): Finding {

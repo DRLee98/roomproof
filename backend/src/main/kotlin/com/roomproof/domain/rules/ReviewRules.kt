@@ -14,6 +14,7 @@ import kotlin.math.roundToInt
 
 /**
  * 증빙 사진 문제: 항목 누락, 파일 업로드. 이번 회차 사진만 본다.
+ * 재청소 회차는 요청한 항목만 새 사진을 요구한다. 나머지는 지난 회차 사진을 그대로 쓰므로 누락이 아니다.
  * 짧은 시간에 몰아 찍은 사진은 신호로 쓰지 않는다. 작업을 다 마치고 한 번에 찍는 것도 정상이기 때문이다.
  * 누락은 작업을 시작할 때 고정한 점검표로 판정한다. 고정본이 없는 예전 작업만 현재 템플릿을 쓴다.
  */
@@ -26,7 +27,7 @@ object EvidenceGaps : Rule {
         val results = mutableListOf<Finding>()
 
         val captured = evidence.map { it.itemId }.toSet()
-        val missing = items.count { it.id !in captured }
+        val missing = task.requiredItemIds(items).count { it !in captured }
         if (missing > 0) {
             val params = buildMap<String, Any> {
                 put("count", missing)
@@ -44,11 +45,16 @@ object EvidenceGaps : Rule {
         Finding(RuleId.EVIDENCE_GAPS, Severity.WARN, ctx.room.id, task.id, reasonKey, params)
 }
 
-/** 객실 유형 기준 대비 소요 시간이 지나치게 짧거나(too-fast) 긴(too-slow) 작업 */
+/**
+ * 객실 유형 기준 대비 소요 시간이 지나치게 짧거나(too-fast) 긴(too-slow) 작업.
+ * 점검표 일부만 다시 하는 재청소 회차는 짧게 걸리는 게 당연해 판정하지 않는다.
+ */
 object DurationOutlier : Rule {
     override fun evaluate(ctx: EvalContext): List<Finding> {
         val task = ctx.task
         if (task == null || !awaitingReview(task)) return emptyList()
+        val items = checklistItems(task, ctx.template)
+        if (items != null && task.isPartialRound(items)) return emptyList()
         val ratio = durationRatio(task, ctx.room.type, ctx.config) ?: return emptyList()
         val params = mapOf(
             "minutes" to (taskDurationMinutes(task) ?: 0.0).roundToInt(),

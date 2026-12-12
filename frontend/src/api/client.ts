@@ -55,7 +55,8 @@ export const api = {
 
   approve: (taskId: string) => post<BoardEvent>(`/api/tasks/${encodeURIComponent(taskId)}/approve`),
 
-  redo: (taskId: string, reason: RedoReason, note?: string) => post<BoardEvent>(`/api/tasks/${encodeURIComponent(taskId)}/redo`, { reason, note }),
+  redo: (taskId: string, reason: RedoReason, itemIds: string[], note?: string) =>
+    post<BoardEvent>(`/api/tasks/${encodeURIComponent(taskId)}/redo`, { reason, note, itemIds }),
 
   resetDemo: () => post<BoardEvent>('/api/demo/reset'),
 }

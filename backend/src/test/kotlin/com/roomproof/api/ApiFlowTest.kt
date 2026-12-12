@@ -157,11 +157,15 @@ class ApiFlowTest {
     @Test
     fun `재청소 - 기타는 메모가 필요하고, 모르는 사유는 400`() {
         val taskId = board().roomNamed("302")["task"]["id"].asString()
-        assertEquals("note-required", post("/api/tasks/$taskId/redo", mapOf("reason" to "other")).body["code"].asString())
-        assertEquals(400, post("/api/tasks/$taskId/redo", mapOf("reason" to "smells")).status)
-        val ok = post("/api/tasks/$taskId/redo", mapOf("reason" to "other", "note" to " 커튼 얼룩 "))
+        assertEquals("note-required", post("/api/tasks/$taskId/redo", mapOf("reason" to "other", "itemIds" to listOf("bed"))).body["code"].asString())
+        assertEquals(400, post("/api/tasks/$taskId/redo", mapOf("reason" to "smells", "itemIds" to listOf("bed"))).status)
+        assertEquals("items-required", post("/api/tasks/$taskId/redo", mapOf("reason" to "dust")).body["code"].asString())
+        val ok = post("/api/tasks/$taskId/redo", mapOf("reason" to "other", "note" to " 커튼 얼룩 ", "itemIds" to listOf("bath")))
         assertEquals("redo", ok.body["room"]["task"]["status"].asString())
         assertEquals("커튼 얼룩", ok.body["room"]["task"]["redo"]["note"].asString())
+        assertEquals("bath", ok.body["room"]["task"]["redo"]["itemIds"][0].asString())
+        // 저장소에서 다시 읽어도 요청 이력과 항목이 남는다
+        assertEquals(listOf("bath"), store.task(taskId)!!.task.redoHistory.single().itemIds)
     }
 
     @Test
@@ -227,6 +231,8 @@ class ApiFlowTest {
         assertEquals(4, task["evidence"].size())
         assertTrue(task["evidence"].none { it["current"].asBoolean() })
         assertEquals("bedding_wrinkle", task["redo"]["reason"].asString(), "재청소 요청 기록은 남는다")
+        assertEquals(listOf("bed"), (task["redo"]["itemIds"] as Iterable<JsonNode>).map { it.asString() }, "침구만 다시")
+        assertEquals(1, task["redoHistory"].size())
     }
 
     @Test
